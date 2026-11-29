@@ -1,5 +1,9 @@
-import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useQueryClient, type Mutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+
+/** 網路等暫時性錯誤才需要重試；業務規則的拒絕（error.rule）已由頁面提示，重試也不會成功 */
+const retryable = (m: Mutation<unknown, Error, unknown, unknown>) =>
+  m.state.status === "error" && !(m.state.error as { rule?: boolean } | null)?.rule;
 
 /** 右上角儲存狀態：已儲存／儲存中／有 N 筆未儲存（點擊重試） */
 export function SaveStatus() {
@@ -9,14 +13,17 @@ export function SaveStatus() {
 
   useEffect(() => {
     const cache = qc.getMutationCache();
-    const count = () => setFailed(cache.getAll().filter((m) => m.state.status === "error").length);
+    let alive = true;
+    const count = () => { if (alive) setFailed(cache.getAll().filter(retryable).length); };
     count();
-    return cache.subscribe(count);
+    // useMutation 在別的元件 render 時就會通知 cache；延到 render 之後再更新，避免 React 的 setState-in-render 警告
+    const unsubscribe = cache.subscribe(() => queueMicrotask(count));
+    return () => { alive = false; unsubscribe(); };
   }, [qc]);
 
   const retry = () => {
     qc.getMutationCache().getAll()
-      .filter((m) => m.state.status === "error")
+      .filter(retryable)
       .forEach((m) => { m.execute(m.state.variables).catch(() => {}); });
   };
 

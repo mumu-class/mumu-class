@@ -23,6 +23,15 @@ import { PlannerPage } from "../features/planner/PlannerPage";
 import { SettingsPage } from "../features/roster/SettingsPage";
 import { SeatingPage } from "../features/seating/SeatingPage";
 import { SeatingPrint } from "../features/seating/SeatingPrint";
+import { LogDaily } from "../features/studentlog/LogDaily";
+import { LogExport } from "../features/studentlog/LogExport";
+import { LogNew } from "../features/studentlog/LogNew";
+import { LogPerson } from "../features/studentlog/LogPerson";
+import { LogSearch } from "../features/studentlog/LogSearch";
+import { LogShell } from "../features/studentlog/LogShell";
+import { LogShortcuts } from "../features/studentlog/LogShortcuts";
+import { LogTrash } from "../features/studentlog/LogTrash";
+import { LogWeek } from "../features/studentlog/LogWeek";
 import { ClassGate, Layout } from "./Layout";
 import { Login } from "./Login";
 
@@ -66,6 +75,16 @@ export function App() {
                 <Route path="missing" element={<CheckinMissing />} />
                 <Route path="history" element={<CheckinHistory />} />
                 <Route path="archive" element={<CheckinArchive />} />
+              </Route>
+              <Route path="/logs" element={<LogShell />}>
+                <Route index element={<LogNew />} />
+                <Route path="person" element={<LogPerson />} />
+                <Route path="daily" element={<LogDaily />} />
+                <Route path="week" element={<LogWeek />} />
+                <Route path="search" element={<LogSearch />} />
+                <Route path="shortcuts" element={<LogShortcuts />} />
+                <Route path="export" element={<LogExport />} />
+                <Route path="trash" element={<LogTrash />} />
               </Route>
               <Route path="/coins" element={<CoinsOverview />} />
               <Route path="/coins/new" element={<CoinsNew />} />

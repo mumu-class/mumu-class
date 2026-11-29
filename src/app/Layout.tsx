@@ -6,13 +6,15 @@ import { SaveStatus } from "../shared/SaveStatus";
 import { ErrorBox, Loading } from "../shared/ui";
 import { Setup } from "./Setup";
 
+// short：手機底部分頁的名稱（7 格，每格約 45–55px，放不下 5 個字）
 const NAV = [
-  { to: "/homework", icon: "✏️", label: "作業小管家" },
-  { to: "/checkin", icon: "✅", label: "任務打卡" },
-  { to: "/coins", icon: "🪙", label: "MUMU 幣" },
-  { to: "/seating", icon: "🪑", label: "座位表" },
-  { to: "/planner", icon: "📚", label: "課程規劃" },
-  { to: "/settings", icon: "⚙️", label: "設定" },
+  { to: "/homework", icon: "✏️", label: "作業小管家", short: "作業" },
+  { to: "/checkin", icon: "✅", label: "任務打卡", short: "打卡" },
+  { to: "/logs", icon: "📝", label: "觀察紀錄", short: "觀察" },
+  { to: "/coins", icon: "🪙", label: "MUMU 幣", short: "MUMU" },
+  { to: "/seating", icon: "🪑", label: "座位表", short: "座位" },
+  { to: "/planner", icon: "📚", label: "課程規劃", short: "規劃" },
+  { to: "/settings", icon: "⚙️", label: "設定", short: "設定" },
 ];
 
 /** 載入班級、名單、作業項目；還沒有班級時顯示初次設定 */
@@ -82,13 +84,14 @@ export function Layout() {
         </main>
       </div>
 
-      <nav className="print:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-sheet/95 backdrop-blur md:hidden"
+      <nav className="print:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-line bg-sheet/95 backdrop-blur md:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         {NAV.map((n) => (
           <NavLink key={n.to} to={n.to}
-            className={({ isActive }) => `flex flex-col items-center py-2 text-xs font-bold ${isActive ? "text-sage" : "text-muted"}`}>
+            aria-label={n.label}
+            className={({ isActive }) => `flex min-w-0 flex-col items-center py-2 text-[11px] font-bold ${isActive ? "text-sage" : "text-muted"}`}>
             <span className="text-xl leading-none">{n.icon}</span>
-            <span className="mt-1">{n.label}</span>
+            <span className="mt-1 whitespace-nowrap">{n.short}</span>
           </NavLink>
         ))}
       </nav>
