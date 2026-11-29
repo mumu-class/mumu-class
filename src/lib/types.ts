@@ -103,3 +103,17 @@ export type NoonSetResult = {
   result: NoonResult; done_at: string | null; source: NoonSource | null; event_id: number | null; day_id: string;
 };
 export type NoonLeaveResult = { on_leave: boolean; event_id: number | null; day_id: string };
+
+// ───────────── 學生觀察紀錄（PRD 06；migration 20261129120000_student_log.sql） ─────────────
+
+export type LogCategory = "study" | "life" | "peer" | "state" | "other";
+export type StudentLog = {
+  id: string; batch_id: string; student_id: string; seat_snapshot: number; name_snapshot: string;
+  event_date: string; category: LogCategory; content: string;
+  parent_notified: boolean; notified_at: string | null; version: number;
+  created_at: string; updated_at: string; deleted_at: string | null;
+};
+/** 一次儲存的原輸入快照，復原時帶回草稿 */
+export type LogBatchInput = { date: string; category: LogCategory; content: string; notified: boolean; student_ids: string[] };
+export type LogBatch = { id: string; created_at: string; undone_at: string | null; input: LogBatchInput };
+export type LogShortcut = { id: string; class_id: string; category: LogCategory; label: string; sort_order: number };

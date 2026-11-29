@@ -1,8 +1,9 @@
 # MuMu 班級工作台
 
-把「作業小管家」「MUMU 幣銀行」「座位表」「整學期課程進度規劃表」四個工具合併成一個需要登入的網站，資料存在 Supabase，不再依賴瀏覽器的 localStorage。
+把「作業小管家」「MUMU 幣銀行」「座位表」「整學期課程進度規劃表」四個工具合併成一個需要登入的網站（之後加入「任務打卡」「學生觀察紀錄」），資料存在 Supabase，不再依賴瀏覽器的 localStorage。
 
 - 設計文件：[docs/superpowers/specs/2026-10-07-mumu-class-workbench-design.md](docs/superpowers/specs/2026-10-07-mumu-class-workbench-design.md)
+- 學生觀察紀錄：[docs/superpowers/specs/2026-11-29-student-log-design.md](docs/superpowers/specs/2026-11-29-student-log-design.md)
 - 技術：React + TypeScript + Vite、TanStack Query、Tailwind CSS、Supabase（Postgres、Auth、RLS）、Netlify
 
 ## 第一次部署
