@@ -3,6 +3,8 @@ import {Bell,Clock3,Timer,Check,Sun,Users} from 'lucide-react';
 import {activeSchedule,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type Task} from './logic/board';
 import ExamScreen from './ExamScreen';
 export type WaitingList = {status:'unlinked'|'loading'|'ready'|'none'|'error';seats:number[]};
+/** 兩欄時的字級（cqw，畫面寬的百分比）：項目越多字越小，10 項以內約 25pt 以上 */
+function twoColSize(n:number){return n<=6?2.5:n<=8?2.2:n<=10?1.9:1.6;}
 function taskPages(tasks:Task[],side:boolean){
  const columns=side?12:24,budget=5;const entries: (Task&{number:number;part:number})[]=[];
  tasks.forEach((task,index)=>{const chars=Array.from(task.text);const size=columns*3;const chunks=chars.length?Array.from({length:Math.ceil(chars.length/size)},(_,i)=>chars.slice(i*size,(i+1)*size).join('')):[''];chunks.forEach((text,part)=>entries.push({...task,id:`${task.id}-${part}`,text,emphasis:part===chunks.length-1?task.emphasis:'',number:index+1,part}));});
@@ -23,7 +25,10 @@ export default function BoardScreen({board,timer,now,onEdit,previewTime,classNam
  const sortedSchedule=[...board.schedule].sort((a,b)=>a.start.localeCompare(b.start));
  const current=activeSchedule(sortedSchedule,clock.minutes);const activeIndex=sortedSchedule.findIndex(r=>r.id===current);
  const side=board.scheduleOn||timer.visible||isBreak;
- const pages=useMemo(()=>taskPages(board.tasks,side),[board.tasks,side]);const [page,setPage]=useState(0);
+ // 超過 3 項改成左右兩欄全部同時顯示，不輪播翻頁（老師要求）；3 項以內維持原本一欄大字
+ const twoCol=board.tasks.length>3;
+ const pages=useMemo(()=>twoCol?[board.tasks.map((t,i)=>({...t,number:i+1,part:0}))]:taskPages(board.tasks,side),[board.tasks,side,twoCol]);
+ const twoColStyle=twoCol?{gridTemplateRows:`repeat(${Math.ceil(board.tasks.length/2)},minmax(0,auto))`,['--task-size' as string]:`${twoColSize(board.tasks.length)*(side?0.82:1)}cqw`}:undefined;const [page,setPage]=useState(0);
  useEffect(()=>{setPage(0);const id=setInterval(()=>setPage(p=>(p+1)%pages.length),12000);return()=>clearInterval(id);},[board.id,pages.length]);
  const safePage=Math.min(page,pages.length-1),visible=pages[safePage];
  const scheduleRows=sortedSchedule.length>4?sortedSchedule.slice(Math.max(0,Math.min(activeIndex<0?0:activeIndex-1,sortedSchedule.length-4)),Math.max(0,Math.min(activeIndex<0?0:activeIndex-1,sortedSchedule.length-4))+4):sortedSchedule;
@@ -32,7 +37,7 @@ export default function BoardScreen({board,timer,now,onEdit,previewTime,classNam
   <header className="screen-header"><div className="screen-heading"><div className="screen-kicker"><Sun aria-hidden="true"/>MuMu Class<span>{className}</span></div><h1>{board.title||'班級看板'}</h1><div className="screen-date">{date}{previewTime&&<span className="screen-trial">僅預覽</span>}</div></div><div className="big-clock" aria-label={`現在時間 ${clock.hour}:${clock.minute}:${clock.second}`}><div className="clock-label"><Clock3/>{previewTime?'預覽時間':'現在時間'}</div><div className="clock-digits">{clock.hour}<span className="colon">:</span>{clock.minute}<small>{clock.second}</small></div></div></header>
   {isExam&&board.exam?<ExamScreen exam={previewTime?{...board.exam,date:dateBase}:board.exam} now={displayNow} onEdit={onEdit}/>:<div className="screen-body">
    <section className={`task-card ${onEdit?'editable':''}`} onClick={onEdit} tabIndex={onEdit?0:undefined} role={onEdit?'button':undefined} onKeyDown={onEdit?e=>{if(e.key==='Enter')onEdit();}:undefined} aria-label={onEdit?'編輯看板內容':undefined}>
-    <div className="card-heading"><h2>{board.subtitle||'今日提醒'}</h2>{pages.length>1&&<span className="page-pill">{safePage+1} / {pages.length}</span>}</div><ol className="task-list">{visible.map(t=><li key={t.id}><span className="task-number">{String(t.number).padStart(2,'0')}{t.part>0&&<small>續</small>}</span><div><span className="task-text">{t.text||(onEdit?'請輸入任務內容':'')}</span>{t.emphasis&&<span className="task-emphasis">{t.emphasis}</span>}</div></li>)}</ol>{!board.tasks.length&&<div className="empty-tasks">今天想提醒大家什麼？</div>}{onEdit&&<span className="edit-hint">點一下，修改內容</span>}
+    <div className="card-heading"><h2>{board.subtitle||'今日提醒'}</h2>{pages.length>1&&<span className="page-pill">{safePage+1} / {pages.length}</span>}</div><ol className={`task-list ${twoCol?'two-col':''}`} style={twoColStyle}>{visible.map(t=><li key={t.id}><span className="task-number">{String(t.number).padStart(2,'0')}{t.part>0&&<small>續</small>}</span><div><span className="task-text">{t.text||(onEdit?'請輸入任務內容':'')}</span>{t.emphasis&&<span className="task-emphasis">{t.emphasis}</span>}</div></li>)}</ol>{!board.tasks.length&&<div className="empty-tasks">今天想提醒大家什麼？</div>}{onEdit&&<span className="edit-hint">點一下，修改內容</span>}
    </section>
    {side&&<aside className={`screen-side ${timer.visible&&(board.scheduleOn||isBreak)?'both':''}`}>
     {isBreak?<WaitingPanel data={waitingList}/>:board.scheduleOn&&<section className="schedule-card"><div className="card-heading"><h2>{board.name}行程</h2></div><div className="schedule-list">{scheduleRows.map(r=><div key={r.id} className={`schedule-row ${current===r.id?'current':''} ${clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?'past':''}`}><div className="schedule-time">{r.start}<span>－</span>{r.end}</div><div className="schedule-title">{r.text||'未命名行程'}{current===r.id?<span className="now-badge">現在</span>:clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?<Check className="past-check"/>:null}</div></div>)}</div>{!board.schedule.length&&<p className="schedule-empty">加入行程時間<br/>讓現在的任務亮起</p>}</section>}

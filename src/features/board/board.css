@@ -19,3 +19,11 @@
 @media(prefers-reduced-motion:reduce){.mumu-board .exam-countdown,.mumu-board .sand-stream{animation:none!important}.mumu-board .warning-ten,.mumu-board .warning-five{border-width:3px}.mumu-board .exam-warning{font-weight:700}}
 /* Keep the attendance footer and six-subject agenda within the 16:9 frame. */
 .mumu-board .exam-info{padding:1.2cqw 1.8cqw}.mumu-board .exam-time-block{padding-bottom:1.05cqw}.mumu-board .exam-subject.long-subject{font-size:var(--screen-main)}.mumu-board .exam-agenda li{flex-shrink:0}.mumu-board .exam-right:has(.exam-count-5) .exam-countdown,.mumu-board .exam-right:has(.exam-count-6) .exam-countdown{flex-basis:11.5cqw;padding:.65cqw 1.2cqw;grid-template-columns:8cqw minmax(0,1fr);gap:.8cqw}.mumu-board .exam-right:has(.exam-count-5) .hourglass,.mumu-board .exam-right:has(.exam-count-6) .hourglass{height:10cqw}.mumu-board .exam-right:has(.exam-count-5) .exam-timer-digits,.mumu-board .exam-right:has(.exam-count-6) .exam-timer-digits{font-size:4.8cqw;line-height:1.1}.mumu-board .exam-count-5 .exam-agenda-heading,.mumu-board .exam-count-6 .exam-agenda-heading{margin-bottom:.3cqw}.mumu-board .exam-count-5 ol,.mumu-board .exam-count-6 ol{gap:.2cqw}.mumu-board .exam-count-5 li,.mumu-board .exam-count-6 li{padding:.2cqw .5cqw}.mumu-board .exam-agenda-subject.long-subject{font-size:var(--screen-small)}
+
+/* 兩欄任務（超過 3 項）：由上而下先排左欄再排右欄，全部同時顯示不翻頁 */
+.mumu-board .task-list.two-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:column;align-content:space-evenly;column-gap:2.4cqw;row-gap:.9cqw}
+.mumu-board .task-list.two-col li{gap:1cqw;line-height:1.25}
+.mumu-board .task-list.two-col li>div{display:block}
+.mumu-board .task-list.two-col .task-text{font-size:var(--task-size)}
+.mumu-board .task-list.two-col .task-number{font-size:calc(var(--task-size)*.62)}
+.mumu-board .task-list.two-col .task-emphasis{display:block;font-size:max(1.2cqw,calc(var(--task-size)*.55))}
