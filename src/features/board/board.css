@@ -23,6 +23,7 @@
 /* 任務字級由 useFitTaskSize 自動填滿（--task-size）；序號與重點標籤為主字的 0.5 倍 */
 .mumu-board .task-list.fit .task-text{font-size:var(--task-size);line-height:1.2}
 .mumu-board .task-list.fit.keep .task-text{word-break:keep-all;overflow-wrap:normal}
+.mumu-board .task-list.fit.nowrap .task-text{white-space:nowrap;overflow-wrap:normal}
 .mumu-board .task-list.fit .task-number{font-size:calc(var(--task-size)*.5);min-width:calc(var(--task-size)*.7)}
 .mumu-board .task-list.fit .task-emphasis{font-size:calc(var(--task-size)*.5);line-height:1.3}
 /* 兩欄任務（超過 3 項）：由上而下先排左欄再排右欄，全部同時顯示不翻頁；重點標籤放在文字下方 */
@@ -30,3 +31,25 @@
 .mumu-board .task-list.two-col li{gap:1cqw;line-height:1.2}
 .mumu-board .task-list.two-col li>div{display:block}
 .mumu-board .task-list.two-col .task-emphasis{display:block}
+
+/* 重疊行程縮排：開始時間在前一段還沒結束時往右縮一層，左側細線表示「在前一段之內」 */
+.mumu-board .schedule-row.depth-1{margin-left:2.6cqw;border-left:.22cqw solid #c9d6c0;border-radius:0 .8cqw .8cqw 0}
+.mumu-board .schedule-row.depth-2{margin-left:5.2cqw;border-left:.22cqw solid #c9d6c0;border-radius:0 .8cqw .8cqw 0}
+.mumu-board .schedule-row.ongoing{background:#ffffff8c;border-color:#e0e8da}
+.mumu-board .schedule-row.ongoing:not(.depth-1):not(.depth-2):before{content:'';position:absolute;left:0;top:22%;height:56%;width:.25cqw;background:#b9cbb0;border-radius:0 4px 4px 0}
+.mumu-board .ongoing-badge{margin-left:.8cqw;font-size:var(--screen-small,1.75cqw);font-weight:600;color:#71965f;opacity:.85;white-space:nowrap}
+
+/* 編輯面板內的試看結果 */
+.mumu-board .preview-rows{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.mumu-board .preview-rows li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;background:#f7f9f3;border:1px solid transparent;font-size:14px;color:#55684f}
+.mumu-board .preview-rows li span{font-variant-numeric:tabular-nums;font-size:12px;color:#8b9682;white-space:nowrap}
+.mumu-board .preview-rows li strong{font-weight:600;flex:1;min-width:0;overflow-wrap:anywhere}
+.mumu-board .preview-rows li b{font-size:12px;font-weight:650;color:#567347;background:#e6efdd;border-radius:20px;padding:2px 8px;white-space:nowrap}
+.mumu-board .preview-rows li i{font-style:normal;font-size:12px;color:#a2a995}
+.mumu-board .preview-rows li.depth-1{margin-left:22px;border-left:3px solid #c9d6c0}
+.mumu-board .preview-rows li.depth-2{margin-left:44px;border-left:3px solid #c9d6c0}
+.mumu-board .preview-rows li.current{background:#fff;border-color:#b9cdab;box-shadow:0 2px 6px #4e60440f}
+.mumu-board .preview-rows li.ongoing{background:#fff}
+.mumu-board .preview-rows li.ongoing b{background:#f0f3ec;color:#71965f}
+.mumu-board .preview-rows li.past{opacity:.55}
+.mumu-board .time-preview-box .preview-note{margin:10px 0 0}

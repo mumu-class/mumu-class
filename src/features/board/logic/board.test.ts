@@ -1,7 +1,7 @@
 // 移植自看板 V2 tests/board.test.mjs，案例與邊界不變
 import { assert, test } from "vitest";
 import {
-  activeSchedule, CORE_MODES, displayDuration, examSession, fillExpected, initialState, remainingSeconds, scheduleError,
+  activeSchedule, CORE_MODES, ongoingSchedule, scheduleLayout, displayDuration, examSession, fillExpected, initialState, remainingSeconds, scheduleError,
   taipeiClock, upgradeState, validState, type Board, type ExamConfig,
 } from "./board";
 
@@ -124,4 +124,29 @@ test("exam headcount defaults to the class roster and can be refilled", () => {
   assert.equal(e.subjects[1].actual, 25, "沒超過的實到保留");
   assert.equal(validState(s), true);
   assert.deepEqual(kind(initialState(), "exam").exam!.subjects.map((x) => x.expected), [30, 30, 30], "沒傳人數時維持 30");
+});
+
+test("board schedules may overlap: nested rows indent and the innermost lights up", () => {
+  const noon = [
+    { id: "lunch", start: "12:15", end: "12:45", text: "午餐時間" },
+    { id: "club", start: "12:30", end: "12:35", text: "社團加餐" },
+    { id: "task", start: "12:40", end: "12:50", text: "個人任務" },
+    { id: "nap", start: "12:50", end: "13:25", text: "安靜午休" },
+  ];
+  assert.ok(scheduleError(noon), "期考等預設情況仍不允許重疊");
+  assert.equal(scheduleError(noon, true), null);
+  assert.deepEqual(scheduleLayout(noon).map((x) => [x.row.id, x.depth]), [["lunch", 0], ["club", 1], ["task", 1], ["nap", 0]]);
+  const at = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+  assert.equal(activeSchedule(noon, at("12:20")), "lunch");
+  assert.equal(activeSchedule(noon, at("12:30")), "club");
+  assert.deepEqual([...ongoingSchedule(noon, at("12:30"))], ["lunch"]);
+  assert.equal(activeSchedule(noon, at("12:35")), "lunch");
+  assert.equal(activeSchedule(noon, at("12:44")), "task");
+  assert.equal(activeSchedule(noon, at("12:50")), "nap");
+  const s = initialState();
+  kind(s, "noon").schedule = noon;
+  assert.equal(validState(s), true, "看板行程重疊可以儲存");
+  const e = kind(s, "exam").exam!;
+  e.subjects[1].start = "09:00";
+  assert.equal(validState(s), false, "期考考程重疊仍不能儲存");
 });

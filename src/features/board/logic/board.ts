@@ -38,8 +38,10 @@ export function upgradeState(value: unknown): BoardState {
 export const minutes = (s: string) => Number(s.slice(0,2))*60+Number(s.slice(3));
 export const isTime = (s: unknown): s is string => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 export const taipeiDate = (now:number) => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
-export function scheduleError(rows: ScheduleItem[]): string | null {
+/** allowOverlap：看板的時間行程允許重疊（重疊的行程會縮排顯示）；期考考程不允許 */
+export function scheduleError(rows: ScheduleItem[], allowOverlap = false): string | null {
  if(rows.some(r=>!isTime(r.start)||!isTime(r.end)||minutes(r.end)<=minutes(r.start)))return '每個行程的結束時間需晚於開始時間。';
+ if(allowOverlap)return null;
  const sorted=[...rows].sort((a,b)=>minutes(a.start)-minutes(b.start));
  if(sorted.some((r,i)=>i>0&&minutes(r.start)<minutes(sorted[i-1].end)))return '行程時間有重疊，請調整後再儲存。';
  return null;
@@ -48,7 +50,26 @@ export function taipeiClock(now:number){
  const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now));
  const get=(key:string)=>p.find(x=>x.type===key)?.value??'00';return {hour:get('hour'),minute:get('minute'),second:get('second'),minutes:Number(get('hour'))*60+Number(get('minute'))};
 }
-export const activeSchedule=(rows:ScheduleItem[],currentMinutes:number)=>rows.find(r=>minutes(r.start)<=currentMinutes&&currentMinutes<minutes(r.end))?.id??null;
+/** 目前亮起的行程：時間內的行程中最晚開始的那一個（重疊時是最內層）；沒有就回傳 null */
+export const activeSchedule=(rows:ScheduleItem[],currentMinutes:number)=>{
+ const on=rows.filter(r=>minutes(r.start)<=currentMinutes&&currentMinutes<minutes(r.end));
+ on.sort((a,b)=>minutes(b.start)-minutes(a.start)||minutes(a.end)-minutes(b.end));
+ return on[0]?.id??null;
+};
+/** 行程依開始時間排序（同時開始時較長的在前），開始時間落在前面行程尚未結束時縮排一層，最多兩層 */
+export function scheduleLayout(rows:ScheduleItem[]):{row:ScheduleItem;depth:number}[]{
+ const sorted=[...rows].sort((a,b)=>minutes(a.start)-minutes(b.start)||minutes(b.end)-minutes(a.end));
+ const open:ScheduleItem[]=[];
+ return sorted.map(row=>{
+  while(open.length&&minutes(open[open.length-1].end)<=minutes(row.start))open.pop();
+  const depth=Math.min(open.length,2);open.push(row);return {row,depth};
+ });
+}
+/** 在某個時間仍在進行、但不是最內層亮起的行程（例如午餐時間內的社團加餐亮起時，午餐時間為進行中） */
+export const ongoingSchedule=(rows:ScheduleItem[],currentMinutes:number)=>{
+ const current=activeSchedule(rows,currentMinutes);
+ return new Set(rows.filter(r=>r.id!==current&&minutes(r.start)<=currentMinutes&&currentMinutes<minutes(r.end)).map(r=>r.id));
+};
 export const remainingSeconds=(timer:TimerState,now:number)=>timer.running&&timer.endAt!==null?Math.max(0,Math.ceil((timer.endAt-now)/1000)):timer.remaining;
 export const displayDuration=(seconds:number)=>`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
 export type ExamPhase='unconfigured'|'empty'|'upcoming'|'active'|'break'|'finished'|'other-date';
@@ -67,12 +88,12 @@ export function examSession(exam:ExamConfig,now:number){
 }
 const bounded=(s:unknown,max:number)=>typeof s==='string'&&s.length<=max;
 const validDate=(s:string)=>s===''||/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00+08:00'))&&taipeiDate(Date.parse(s+'T12:00:00+08:00'))===s;
-const validRows=(rows:unknown,max:number)=>Array.isArray(rows)&&rows.length<=max&&new Set(rows.map(r=>r?.id)).size===rows.length&&rows.every(r=>r&&bounded(r.id,64)&&bounded(r.text,40)&&isTime(r.start)&&isTime(r.end))&&!scheduleError(rows);
+const validRows=(rows:unknown,max:number,allowOverlap=false)=>Array.isArray(rows)&&rows.length<=max&&new Set(rows.map(r=>r?.id)).size===rows.length&&rows.every(r=>r&&bounded(r.id,64)&&bounded(r.text,40)&&isTime(r.start)&&isTime(r.end))&&!scheduleError(rows as ScheduleItem[],allowOverlap);
 export function validState(value:unknown):value is BoardState {
  if(!value||typeof value!=='object')return false;const v=value as BoardState;
  if(v.schemaVersion!==2||!Array.isArray(v.boards)||!v.boards.length||v.boards.length>30||!v.boards.some(b=>b?.id===v.activeId))return false;
  if(new Set(v.boards.map(b=>b?.id)).size!==v.boards.length)return false;
- if(!v.boards.every(b=>b&&bounded(b.id,64)&&[...CORE_MODES,'custom'].includes(b.kind)&&bounded(b.name,12)&&bounded(b.title,40)&&bounded(b.subtitle,20)&&bounded(b.note,100)&&['blue','sage','rose'].includes(b.theme)&&typeof b.scheduleOn==='boolean'&&Array.isArray(b.tasks)&&b.tasks.length<=30&&b.tasks.every(t=>t&&bounded(t.id,64)&&bounded(t.text,100)&&bounded(t.emphasis,30))&&validRows(b.schedule,8)&&(!b.exam||(bounded(b.exam.date,10)&&validDate(b.exam.date)&&validRows(b.exam.subjects,6)&&b.exam.subjects.every(r=>Number.isInteger(r.expected)&&r.expected>=0&&r.expected<=99&&(r.actual===null||Number.isInteger(r.actual)&&r.actual>=0&&r.actual<=r.expected))))&&(b.kind!=='exam'||!!b.exam)))return false;
+ if(!v.boards.every(b=>b&&bounded(b.id,64)&&[...CORE_MODES,'custom'].includes(b.kind)&&bounded(b.name,12)&&bounded(b.title,40)&&bounded(b.subtitle,20)&&bounded(b.note,100)&&['blue','sage','rose'].includes(b.theme)&&typeof b.scheduleOn==='boolean'&&Array.isArray(b.tasks)&&b.tasks.length<=30&&b.tasks.every(t=>t&&bounded(t.id,64)&&bounded(t.text,100)&&bounded(t.emphasis,30))&&validRows(b.schedule,8,true)&&(!b.exam||(bounded(b.exam.date,10)&&validDate(b.exam.date)&&validRows(b.exam.subjects,6)&&b.exam.subjects.every(r=>Number.isInteger(r.expected)&&r.expected>=0&&r.expected<=99&&(r.actual===null||Number.isInteger(r.actual)&&r.actual>=0&&r.actual<=r.expected))))&&(b.kind!=='exam'||!!b.exam)))return false;
  const t=v.timer;return !!t&&typeof t.visible==='boolean'&&typeof t.running==='boolean'&&typeof t.sound==='boolean'&&bounded(t.label,40)&&Number.isInteger(t.duration)&&t.duration>=1&&t.duration<=10800&&Number.isInteger(t.remaining)&&t.remaining>=0&&t.remaining<=10800&&(t.endAt===null||Number.isFinite(t.endAt))&&(!t.running||t.endAt!==null);
 }
 
