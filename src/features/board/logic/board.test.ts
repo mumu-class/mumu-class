@@ -1,7 +1,7 @@
 // 移植自看板 V2 tests/board.test.mjs，案例與邊界不變
 import { assert, test } from "vitest";
 import {
-  activeSchedule, CORE_MODES, displayDuration, examSession, initialState, remainingSeconds, scheduleError,
+  activeSchedule, CORE_MODES, displayDuration, examSession, fillExpected, initialState, remainingSeconds, scheduleError,
   taipeiClock, upgradeState, validState, type Board, type ExamConfig,
 } from "./board";
 
@@ -110,4 +110,18 @@ test("exam attendance, dates and overlap validation", () => {
   e.date = "2026-99-99"; assert.equal(validState(s), false);
   e.date = "2026-02-30"; assert.equal(validState(s), false);
   e.date = "2026-12-11"; e.subjects[1].start = "09:00"; assert.equal(validState(s), false);
+});
+
+test("exam headcount defaults to the class roster and can be refilled", () => {
+  const s = initialState(28);
+  const e = kind(s, "exam").exam!;
+  assert.deepEqual(e.subjects.map((x) => x.expected), [28, 28, 28]);
+  assert.equal(validState(s), true);
+  e.subjects[0].expected = 30; e.subjects[0].actual = 29; e.subjects[1].actual = 25;
+  fillExpected(e, 27);
+  assert.deepEqual(e.subjects.map((x) => x.expected), [27, 27, 27]);
+  assert.equal(e.subjects[0].actual, null, "實到超過新的應到人數就清空");
+  assert.equal(e.subjects[1].actual, 25, "沒超過的實到保留");
+  assert.equal(validState(s), true);
+  assert.deepEqual(kind(initialState(), "exam").exam!.subjects.map((x) => x.expected), [30, 30, 30], "沒傳人數時維持 30");
 });

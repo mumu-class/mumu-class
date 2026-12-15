@@ -11,14 +11,15 @@ import { initialState, upgradeState, validState, type BoardState } from "./logic
  */
 const recoveryKey = (classId: string) => `mumu.board.recovery.${classId}`;
 
-async function load(classId: string): Promise<{ state: BoardState; version: number }> {
+async function load(classId: string, headcount: number): Promise<{ state: BoardState; version: number }> {
   const { data, error } = await supabase.from("board_states").select("state,version").eq("class_id", classId).maybeSingle();
   if (error) throw new Error("暫時無法載入看板");
-  if (!data) return { state: initialState(), version: 0 };
+  if (!data) return { state: initialState(headcount), version: 0 };
   return { state: upgradeState(data.state), version: data.version as number };
 }
 
-export function useBoard(classId: string, readonly: boolean) {
+/** headcount：班級在籍人數，第一次建立看板時當作期考應到人數的預設值 */
+export function useBoard(classId: string, readonly: boolean, headcount: number) {
   const [state, setState] = useState<BoardState | null>(null);
   const [status, setStatus] = useState("正在載入");
   const [conflict, setConflict] = useState(false);
@@ -55,7 +56,7 @@ export function useBoard(classId: string, readonly: boolean) {
     if (saving.current) return;
     if (dirty.current) { await save(); return; }
     try {
-      const data = await load(classId);
+      const data = await load(classId, headcount);
       if (!alive.current || dirty.current || saving.current) return;
       setError(""); setStatus("已同步");
       let next = data.state;
@@ -79,7 +80,7 @@ export function useBoard(classId: string, readonly: boolean) {
     } catch (e) {
       if (alive.current) { setStatus("等待連線"); setError(e instanceof Error ? e.message : "暫時無法連線"); }
     }
-  }, [classId, key, readonly, save]);
+  }, [classId, headcount, key, readonly, save]);
 
   useEffect(() => {
     alive.current = true;
@@ -105,7 +106,7 @@ export function useBoard(classId: string, readonly: boolean) {
 
   const resolve = async (keepLocal: boolean) => {
     try {
-      const data = await load(classId);
+      const data = await load(classId, headcount);
       version.current = data.version; blocked.current = false; setConflict(false);
       if (keepLocal) { remember(); await save(); }
       else { dirty.current = false; forget(); live.current = data.state; setState(data.state); setStatus("已同步"); setError(""); }
