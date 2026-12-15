@@ -6,7 +6,7 @@ import { SaveStatus } from "../shared/SaveStatus";
 import { ErrorBox, Loading } from "../shared/ui";
 import { Setup } from "./Setup";
 
-// short：手機底部分頁的名稱（7 格，每格約 45–55px，放不下 5 個字）
+// short：手機底部分頁的名稱（8 格，每格約 40–48px，放不下 5 個字）
 const NAV = [
   { to: "/homework", icon: "✏️", label: "作業小管家", short: "作業" },
   { to: "/checkin", icon: "✅", label: "任務打卡", short: "打卡" },
@@ -14,6 +14,7 @@ const NAV = [
   { to: "/coins", icon: "🪙", label: "MUMU 幣", short: "MUMU" },
   { to: "/seating", icon: "🪑", label: "座位表", short: "座位" },
   { to: "/planner", icon: "📚", label: "課程規劃", short: "規劃" },
+  { to: "/board", icon: "📺", label: "班級看板", short: "看板" },
   { to: "/settings", icon: "⚙️", label: "設定", short: "設定" },
 ];
 
@@ -84,7 +85,7 @@ export function Layout() {
         </main>
       </div>
 
-      <nav className="print:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-line bg-sheet/95 backdrop-blur md:hidden"
+      <nav className="print:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t border-line bg-sheet/95 backdrop-blur md:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         {NAV.map((n) => (
           <NavLink key={n.to} to={n.to}

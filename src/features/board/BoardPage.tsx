@@ -1,0 +1,107 @@
+import {useEffect,useRef,useState} from 'react';
+import {Link} from 'react-router-dom';
+import {useClassData} from '../../lib/classData';
+import {useRetentionList} from './retention';
+import './board.css';
+import {Sun,Coffee,Brush,Cookie,ClipboardList,Plus,Check,Cloud,CloudOff,Monitor,Expand,Pencil,Timer,Play,Pause,RotateCcw,X,ChevronUp,ChevronDown,Trash2,Copy,BookOpen,ExternalLink,Settings2,Volume2,VolumeX,ArrowLeft} from 'lucide-react';
+import BoardScreen from './BoardScreen';
+import ExamEditor from './ExamEditor';
+import {useBoard} from './api';
+import {uid,displayDuration,remainingSeconds,scheduleError,CORE_MODES,MODE_NAMES,type Board,type BoardState} from './logic/board';
+/** 班級看板：老師工作區 /board，投影頁 /board/screen（不顯示編輯工具）。整頁包在 .mumu-board 內，樣式不影響其他頁面 */
+export function BoardPage({readonly=false}:{readonly?:boolean}){
+  return <div className="mumu-board"><Workspace readonly={readonly}/></div>;
+}
+function Workspace({readonly}:{readonly:boolean}){
+  const {cls}=useClassData();
+  const {state,status,error,conflict,update,refresh,resolve}=useBoard(cls.id,readonly);
+  const offset=0;
+  const waitingList=useRetentionList(cls.id);
+  const [now,setNow]=useState(Date.now()),[projecting,setProjecting]=useState(false),[editor,setEditor]=useState(false),[editorTab,setEditorTab]=useState<'content'|'schedule'>('content');
+  const [timerOpen,setTimerOpen]=useState(false),[minutes,setMinutes]=useState(5),[seconds,setSeconds]=useState(0),[previewTime,setPreviewTime]=useState(''),[sound,setSound]=useState(false);
+  const [message,setMessage]=useState('');
+  const audio=useRef<AudioContext|null>(null),lastRemaining=useRef<number|null>(null),drawerRef=useRef<HTMLElement|null>(null);
+  const projection=readonly||projecting;
+  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()+offset),250);return()=>clearInterval(t);},[offset]);
+  useEffect(()=>{if(!message)return;const t=setTimeout(()=>setMessage(''),5500);return()=>clearTimeout(t);},[message]);
+  useEffect(()=>{
+    const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){setEditor(false);setTimerOpen(false);setProjecting(false);}};
+    const full=()=>{if(!document.fullscreenElement)setProjecting(false);};
+    window.addEventListener('keydown',esc);document.addEventListener('fullscreenchange',full);
+    return()=>{window.removeEventListener('keydown',esc);document.removeEventListener('fullscreenchange',full);};
+  },[]);
+  useEffect(()=>{
+    if(!editor)return;
+    const previous=document.activeElement as HTMLElement|null;
+    drawerRef.current?.querySelector<HTMLElement>('button')?.focus();
+    const trap=(e:KeyboardEvent)=>{if(e.key!=='Tab')return;const nodes=[...(drawerRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]),input,textarea,select,[tabindex="0"]')??[])];const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}};
+    document.addEventListener('keydown',trap);return()=>{document.removeEventListener('keydown',trap);previous?.focus();};
+  },[editor]);
+  const remaining=state?remainingSeconds(state.timer,now):0;
+  useEffect(()=>{
+    if(state?.boards.find(b=>b.id===state.activeId)?.kind!=='exam'&&state?.timer.running&&remaining===0&&lastRemaining.current!==null&&lastRemaining.current>0&&sound&&audio.current){
+      const ctx=audio.current;
+      [0,.35,.7].forEach((at)=>{const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=660;gain.gain.setValueAtTime(0,ctx.currentTime+at);gain.gain.linearRampToValueAtTime(.15,ctx.currentTime+at+.03);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+at+.3);osc.connect(gain);gain.connect(ctx.destination);osc.start(ctx.currentTime+at);osc.stop(ctx.currentTime+at+.32);});
+    }
+    lastRemaining.current=remaining;
+  },[remaining,sound,state?.timer.running,state?.activeId]);
+  async function fullScreen(){setProjecting(true);setEditor(false);setTimerOpen(false);setPreviewTime('');try{await document.documentElement.requestFullscreen();}catch{setMessage('已進入投影畫面；可使用瀏覽器的全螢幕功能。');}}
+  function leaveProjection(){setProjecting(false);if(document.fullscreenElement)void document.exitFullscreen();}
+  function editBoard(fn:(b:Board)=>void){update(s=>{const b=s.boards.find(b=>b.id===s.activeId)!;fn(b);return s;});}
+  function showEditor(tab:'content'|'schedule'='content'){setEditorTab(tab);setEditor(true);setTimerOpen(false);}
+  function choose(id:string){setPreviewTime('');setTimerOpen(false);update(s=>({...s,activeId:id}));}
+  function addBoard(duplicate=false){if(!state||state.boards.length>=30)return;const current=state.boards.find(b=>b.id===state.activeId)!;const b:Board=duplicate?{...structuredClone(current),kind:'custom',id:uid(),name:current.name.slice(0,9)+'副本'}:{id:uid(),kind:'custom',name:'新看板',title:'今天，一起完成',subtitle:'今日提醒',note:'',theme:'blue',scheduleOn:false,schedule:[],tasks:[{id:uid(),text:'',emphasis:''}]};update(s=>({...s,activeId:b.id,boards:[...s.boards,b]}));showEditor();}
+  function removeBoard(){if(!state||state.boards.length<=1)return;if(!confirm('刪除這個看板及其內容？其他看板會保留。'))return;update(s=>{s.boards=s.boards.filter(b=>b.id!==s.activeId);s.activeId=s.boards[0].id;return s;});setEditor(false);}
+  const setTimer=(fn:(t:BoardState['timer'])=>void)=>update(s=>{fn(s.timer);return s;});
+  const startTimer=()=>{const duration=Math.min(10800,Math.max(1,Math.floor(minutes*60+seconds)));setTimer(t=>{t.duration=duration;t.remaining=duration;t.endAt=now+duration*1000;t.running=true;t.visible=true;});};
+  const pauseTimer=()=>setTimer(t=>{t.remaining=remainingSeconds(t,now);t.running=false;t.endAt=null;});
+  const resumeTimer=()=>setTimer(t=>{const r=t.remaining>0?t.remaining:t.duration;t.remaining=r;t.running=true;t.endAt=now+r*1000;t.visible=true;});
+  const resetTimer=()=>setTimer(t=>{t.remaining=t.duration;t.running=false;t.endAt=null;});
+  const toggleSound=async()=>{if(sound){setSound(false);return;}try{audio.current??=new AudioContext();await audio.current.resume();setSound(true);setMessage('此裝置已啟用提示音。');}catch{setMessage('此瀏覽器暫時無法播放提示音，倒數仍會顯示時間到。');}};
+  if(!state)return <div className="loading-shell"><div className="brand-mark"><Sun/></div><h1>MuMu Class 班級看板</h1><p>{error||'正在載入你的看板…'}</p>{error&&<button className="primary" onClick={()=>void refresh()}>重新連線</button>}</div>;
+  const board=state.boards.find(b=>b.id===state.activeId)!;
+  const isExam=board.kind==='exam';
+  const primary=CORE_MODES.map(mode=>state.boards.find(b=>b.kind===mode)).filter((b):b is Board=>!!b);
+  const extras=state.boards.filter(b=>!primary.some(p=>p.id===b.id));
+  const icons={morning:Sun,break:BookOpen,noon:Coffee,cleaning:Brush,snack:Cookie,exam:ClipboardList,custom:BookOpen};
+  const timingError=scheduleError(board.schedule);
+  const statusIcon=error?<CloudOff/>:status==='已同步'?<Check/>:<Cloud/>;
+  const openSeparate=()=>{window.open('/board/screen','mumu-projection');};
+  return <div className={`app-shell ${projection?'is-projecting':''}`}>
+    {!projection&&<>
+      <header className="app-header"><Link className="brand" to="/homework" aria-label="回 MuMu 班級工作台"><span className="brand-mark"><Sun/></span><span>MuMu <b>Class</b><small>← 回班級工作台</small></span></Link><div className="header-right"><span className={`sync-status ${error?'offline':''}`} role="status">{statusIcon}{status}</span></div></header>
+      <main className="workspace">
+        <div className="page-intro"><div><div className="eyebrow">CLASSROOM BOARD</div><h1>班級看板<span>把現在要做的事，放在眼前。</span></h1></div><button className="subtle-button" onClick={()=>addBoard()} disabled={state.boards.length>=30}><Plus/>新增看板</button></div>
+        <div className="workspace-toolbar"><nav className="scene-tabs" aria-label="選擇看板">{primary.map(b=>{const Icon=icons[b.kind];return <button key={b.id} className={b.id===board.id?'active':''} aria-pressed={b.id===board.id} onClick={()=>choose(b.id)}><Icon/>{MODE_NAMES[b.kind]}</button>;})}</nav><div className="toolbar-actions">{extras.length>0&&<select className="extra-boards" aria-label="其他看板" value={extras.some(b=>b.id===board.id)?board.id:''} onChange={e=>{if(e.target.value)choose(e.target.value);}}><option value="">其他看板</option>{extras.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select>}{!isExam&&<button className="button" onClick={()=>{setTimerOpen(!timerOpen);setEditor(false);}}><Timer/>倒數計時</button>}<button className="button" onClick={()=>showEditor()}><Pencil/>{isExam?'考程與人數':'編輯內容'}</button><button className="primary" onClick={()=>void fullScreen()}><Expand/>開始投影</button></div></div>
+        {(error||conflict)&&<div className="sync-warning" role="alert">{conflict?<><span>另一台裝置已更新。請選擇要保留哪一份內容。</span><button onClick={()=>void resolve(false)}>使用已同步內容</button><button onClick={()=>void resolve(true)}>以這台內容覆蓋</button></>:<><span>目前尚未同步，修改已暫存在這台裝置。{error}</span><button onClick={()=>void refresh()}>重試連線</button></>}</div>}
+        <div className="preview-label"><span><Monitor/>學生看到的畫面</span><span>1920×1080・主字 50pt／小字 25pt 起<span className="label-divider">·</span>點擊公告即可編輯</span></div>
+        <div className="screen-wrap"><BoardScreen board={board} timer={state.timer} now={now} onEdit={()=>showEditor()} previewTime={previewTime} className={cls.name} waitingList={waitingList}/></div>
+        <div className="bottom-toolbar"><div className="bottom-tools">{!isExam&&<button className={`tool-button ${timerOpen?'selected':''}`} onClick={()=>{setTimerOpen(!timerOpen);setEditor(false);}}><Timer/><span>倒數計時</span>{state.timer.visible&&<b>{displayDuration(remaining)}</b>}</button>}{isExam&&<span className="exam-silent-label"><VolumeX/>期考全程無聲・依考程自動倒數</span>}{board.scheduleOn&&<button className="tool-button" onClick={()=>showEditor('schedule')}><Settings2/>調整行程</button>}<button className="tool-button" onClick={openSeparate}><ExternalLink/>另開投影視窗</button></div><span className="bottom-tip">修改自動儲存，投影同步更新</span></div>
+        <p className="workspace-note">今天的內容會保留，下次打開就能繼續使用。<span>MuMu Class · 班級看板</span></p>
+      </main>
+    </>}
+    {projection&&<div className="projection-stage"><BoardScreen board={board} timer={state.timer} now={now} className={cls.name} waitingList={waitingList}/>{error&&<div className="projection-offline">連線中斷 · 目前顯示最後同步內容</div>}<div className="projection-controls">{!readonly&&<button onClick={leaveProjection}><ArrowLeft/>返回編輯</button>}<button onClick={()=>void fullScreen()}><Expand/>全螢幕</button>{!isExam&&<button onClick={()=>void toggleSound()}>{sound?<Volume2/>:<VolumeX/>}{sound?'提示音已開':'啟用提示音'}</button>}{readonly&&<Link to="/board">老師編輯</Link>}</div></div>}
+    {!projection&&!isExam&&timerOpen&&<section className="timer-popover" aria-label="倒數計時工具"><div className="popover-heading"><div><Timer/><h2>給專心一點時間</h2></div><button className="icon-button" aria-label="關閉倒數工具" onClick={()=>setTimerOpen(false)}><X/></button></div><div className="timer-presets">{[3,5,10,15,20].map(m=><button key={m} className={minutes===m&&seconds===0?'active':''} onClick={()=>{setMinutes(m);setSeconds(0);}}>{m} 分</button>)}</div><div className="timer-input-row"><label><input aria-label="倒數分鐘" type="number" min="0" max="180" value={minutes} onChange={e=>setMinutes(Math.max(0,Math.min(180,Number(e.target.value)||0)))}/>分</label><span>:</span><label><input aria-label="倒數秒數" type="number" min="0" max="59" value={seconds} onChange={e=>setSeconds(Math.max(0,Math.min(59,Number(e.target.value)||0)))}/>秒</label><button className="primary" onClick={startTimer}><Play/>開始倒數</button></div><label className="field-label">倒數提示文字<input value={state.timer.label} maxLength={40} onChange={e=>setTimer(t=>{t.label=e.target.value;})}/></label>{state.timer.visible&&<div className="timer-live-controls"><strong>{displayDuration(remaining)}</strong><button className="button" onClick={state.timer.running&&remaining>0?pauseTimer:resumeTimer}>{state.timer.running&&remaining>0?<><Pause/>暫停</>:<><Play/>繼續</>}</button><button className="icon-button" aria-label="重設倒數" onClick={resetTimer}><RotateCcw/></button><button className="text-button" onClick={()=>setTimer(t=>{t.remaining=remainingSeconds(t,now);t.visible=false;t.running=false;t.endAt=null;})}>收起倒數</button></div>}<div className="timer-sound"><button className="text-button" onClick={()=>void toggleSound()}>{sound?<Volume2/>:<VolumeX/>}此裝置提示音：{sound?'開':'關'}</button><small>其他裝置需各自啟用聲音</small></div></section>}
+    {editor&&!projection&&<><div className="drawer-backdrop" onClick={()=>setEditor(false)}/><aside ref={drawerRef} className="editor-drawer" role="dialog" aria-modal="true" aria-labelledby="editor-title"><header className="drawer-heading"><div><span className="eyebrow">{board.name}看板</span><h2 id="editor-title">{isExam?'期考考程與人數':'把今天的提醒寫下來'}</h2></div><button className="icon-button" aria-label="完成編輯" onClick={()=>setEditor(false)}><X/></button></header>{!isExam&&<div className="drawer-tabs"><button className={editorTab==='content'?'active':''} onClick={()=>setEditorTab('content')}>公告內容</button><button className={editorTab==='schedule'?'active':''} onClick={()=>setEditorTab('schedule')}>時間與行程</button></div>}<div className="drawer-body">
+      {isExam?<ExamEditor board={board} editBoard={editBoard} now={now} previewTime={previewTime} setPreviewTime={setPreviewTime}/>:editorTab==='content'?<>
+        <div className="two-fields"><label className="field-label">看板名稱<input disabled={board.kind!=='custom'} value={board.name} maxLength={12} onChange={e=>editBoard(b=>{b.name=e.target.value;})}/></label><div className="field-label">看板色彩<div className="theme-choices">{(['blue','sage','rose'] as const).map((theme,i)=><button key={theme} title={['霧藍 #DBEAF0','鼠尾草 #E1EADC','暖粉 #F3E3DF'][i]} aria-label={['霧藍色','鼠尾草綠色','暖粉色'][i]} aria-pressed={board.theme===theme} className={`theme-choice theme-${theme}`} onClick={()=>editBoard(b=>{b.theme=theme;})}>{board.theme===theme&&<Check/>}</button>)}</div></div></div>
+        <label className="field-label">大標題<input value={board.title} maxLength={40} onChange={e=>editBoard(b=>{b.title=e.target.value;})}/></label>
+        <label className="field-label">公告小標<input value={board.subtitle} maxLength={20} onChange={e=>editBoard(b=>{b.subtitle=e.target.value;})}/></label>
+        <div className="section-heading"><h3>要做的事</h3><span>每一項都可以直接修改</span></div>
+        <div className="task-edit-list">{board.tasks.map((task,index)=><div className="task-edit-row" key={task.id}><div className="task-edit-top"><span className="edit-number">{index+1}</span><input aria-label={`第 ${index+1} 項內容`} value={task.text} placeholder="輸入一項提醒" maxLength={100} onChange={e=>editBoard(b=>{b.tasks[index].text=e.target.value;})}/><button className="icon-button delete" aria-label={`刪除第 ${index+1} 項`} onClick={()=>editBoard(b=>{b.tasks.splice(index,1);})}><X/></button></div><div className="task-edit-bottom"><input aria-label={`第 ${index+1} 項重點標籤`} value={task.emphasis} maxLength={30} placeholder="重點標籤（選填，例如：完成後打卡）" onChange={e=>editBoard(b=>{b.tasks[index].emphasis=e.target.value;})}/><button className="icon-button small" aria-label={`上移第 ${index+1} 項`} disabled={index===0} onClick={()=>editBoard(b=>{[b.tasks[index-1],b.tasks[index]]=[b.tasks[index],b.tasks[index-1]];})}><ChevronUp/></button><button className="icon-button small" aria-label={`下移第 ${index+1} 項`} disabled={index===board.tasks.length-1} onClick={()=>editBoard(b=>{[b.tasks[index+1],b.tasks[index]]=[b.tasks[index],b.tasks[index+1]];})}><ChevronDown/></button></div></div>)}</div>
+        <button className="add-row" disabled={board.tasks.length>=30} onClick={()=>editBoard(b=>{b.tasks.push({id:uid(),text:'',emphasis:''});})}><Plus/>新增一項提醒</button>
+        {board.tasks.length>6&&<p className="field-help">內容較多時會分頁，每 12 秒自動翻頁，讓投影文字保持清楚。</p>}
+        <label className="field-label note-field">最下方的小提醒<textarea value={board.note} maxLength={100} rows={2} onChange={e=>editBoard(b=>{b.note=e.target.value;})}/></label>
+        <div className="board-management"><button className="text-button" disabled={state.boards.length>=30} onClick={()=>addBoard(true)}><Copy/>複製這個看板</button><button className="text-button danger" disabled={board.kind!=='custom'} onClick={removeBoard}><Trash2/>刪除看板</button></div>
+      </>:<>
+        <div className="toggle-row"><div><h3>顯示時間行程</h3><p>依你設定的時間，目前進行的行程會自動亮起。</p></div><button role="switch" aria-checked={board.scheduleOn} aria-label="顯示時間行程" className={`switch ${board.scheduleOn?'on':''}`} onClick={()=>editBoard(b=>{b.scheduleOn=!b.scheduleOn;})}><span/></button></div>
+        <p className="field-help">每個看板都可以設定自己的時間行程，請改成班上的實際作息。採臺灣時間；到結束時間就停止反白，空檔不會亮起。</p>
+        <div className="schedule-edit-list">{board.schedule.map((row,index)=><div className="schedule-edit-row" key={row.id}><div className="schedule-edit-top"><input aria-label={`行程 ${index+1} 名稱`} value={row.text} maxLength={40} placeholder="行程名稱" onChange={e=>editBoard(b=>{b.schedule[index].text=e.target.value;})}/><button className="icon-button delete" aria-label={`刪除行程 ${index+1}`} onClick={()=>editBoard(b=>{b.schedule.splice(index,1);})}><X/></button></div><div className="schedule-times"><label>開始<input type="time" aria-label={`行程 ${index+1} 開始時間`} value={row.start} onChange={e=>editBoard(b=>{b.schedule[index].start=e.target.value;})}/></label><span>至</span><label>結束<input type="time" aria-label={`行程 ${index+1} 結束時間`} value={row.end} onChange={e=>editBoard(b=>{b.schedule[index].end=e.target.value;})}/></label></div></div>)}</div>
+        {timingError&&<p className="validation-error" role="alert">{timingError}</p>}
+        <button className="add-row" disabled={board.schedule.length>=8} onClick={()=>editBoard(b=>{const last=[...b.schedule].sort((a,b)=>a.end.localeCompare(b.end)).at(-1)?.end||'12:00';const minute=Number(last.slice(0,2))*60+Number(last.slice(3));if(minute>=1425){setMessage('今天剩餘時間不足，請先調整最後一個行程。');return;}const end=minute+15;b.schedule.push({id:uid(),start:last,end:`${String(Math.floor(end/60)).padStart(2,'0')}:${String(end%60).padStart(2,'0')}`,text:'新行程'});})}><Plus/>新增一段行程</button>
+        <div className="time-preview-box"><h3>試看自動反白</h3><p>只影響老師的預覽，投影仍依現在時間顯示。</p><div><input type="time" aria-label="試看反白時間" value={previewTime} onChange={e=>setPreviewTime(e.target.value)}/><button className="button" onClick={()=>setPreviewTime('')}>恢復即時</button></div></div>
+      </>}
+    </div><footer className="drawer-footer"><span className={`sync-status ${error?'offline':''}`}>{statusIcon}{status}</span><button className="primary" onClick={()=>setEditor(false)}><Check/>完成編輯</button></footer></aside></>}
+    {message&&<div className="toast" role="status">{message}</div>}
+  </div>;
+}
