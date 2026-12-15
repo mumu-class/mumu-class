@@ -11,17 +11,18 @@ export type TimerState = { visible: boolean; duration: number; remaining: number
 export type BoardState = { schemaVersion: 2; activeId: string; boards: Board[]; timer: TimerState };
 export const uid = () => globalThis.crypto.randomUUID();
 const task = (id: string, text: string, emphasis = '') => ({ id, text, emphasis });
-export function defaultExam(): ExamConfig {
- return {date:'',subjects:[{id:'exam-1',start:'08:40',end:'09:20',text:'國語',expected:30,actual:null},{id:'exam-2',start:'09:40',end:'10:20',text:'數學',expected:30,actual:null},{id:'exam-3',start:'10:40',end:'11:20',text:'社會',expected:30,actual:null}]};
+/** expected：應到人數預設值，傳入班級在籍人數；沒傳時沿用 V2 的 30 */
+export function defaultExam(expected = 30): ExamConfig {
+ return {date:'',subjects:[{id:'exam-1',start:'08:40',end:'09:20',text:'國語',expected,actual:null},{id:'exam-2',start:'09:40',end:'10:20',text:'數學',expected,actual:null},{id:'exam-3',start:'10:40',end:'11:20',text:'社會',expected,actual:null}]};
 }
-export function initialState(): BoardState {
+export function initialState(expected = 30): BoardState {
  return {schemaVersion:2,activeId:'morning',boards:[
   {id:'morning',kind:'morning',name:'早修',title:'早修提醒',subtitle:'依照順序完成',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('m1','收好今日書包','完成後打卡'),task('m2','交作業、聯絡簿','完成後打卡'),task('m3','拿出國乙本、iPad'),task('m4','訂正國課練','完成後打卡'),task('m5','訂正國卷、社卷','交給老師'),task('m6','閱讀共讀書')],note:'準備好了，就開始閱讀。'},
   {id:'break',kind:'break',name:'課間',title:'課間提醒',subtitle:'下一堂課前',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('b1','準備下一堂課的用品'),task('b2','喝水、上廁所'),task('b3','留班同學先完成任務')],note:'完成任務後，再安心下課。'},
   {id:'noon',kind:'noon',name:'午間',title:'午間時光',subtitle:'個人任務',theme:'sage',scheduleOn:true,tasks:[task('n1','完成今天的個人任務'),task('n2','整理桌面與座位'),task('n3','準備下午的課本'),task('n4','完成後，安靜閱讀')],note:'留意亮起的行程。',schedule:[{id:'s1',start:'12:00',end:'12:30',text:'午餐時間'},{id:'s2',start:'12:30',end:'12:40',text:'整理與潔牙'},{id:'s3',start:'12:40',end:'13:00',text:'個人任務'},{id:'s4',start:'13:00',end:'13:30',text:'安靜午休'}]},
   {id:'cleaning',kind:'cleaning',name:'打掃',title:'打掃時間',subtitle:'一起整理教室',theme:'sage',scheduleOn:false,schedule:[],tasks:[task('c1','整理自己的座位'),task('c2','完成負責的打掃區域'),task('c3','清洗、歸位打掃用具'),task('c4','完成後請老師檢查')],note:'留意角落，也照顧公共空間。'},
   {id:'snack',kind:'snack',name:'點心',title:'點心時間',subtitle:'好好享用，整理乾淨',theme:'rose',scheduleOn:false,schedule:[],tasks:[task('k1','洗手，準備好餐具'),task('k2','坐在座位上享用點心'),task('k3','收好餐具與垃圾'),task('k4','擦拭桌面，補充水分')],note:'保持桌面與地面乾淨。'},
-  {id:'exam',kind:'exam',name:'期考',title:'期考看板',subtitle:'',theme:'blue',scheduleOn:false,schedule:[],tasks:[],note:'專心作答，完成後仔細檢查。',exam:defaultExam()}
+  {id:'exam',kind:'exam',name:'期考',title:'期考看板',subtitle:'',theme:'blue',scheduleOn:false,schedule:[],tasks:[],note:'專心作答，完成後仔細檢查。',exam:defaultExam(expected)}
  ],timer:{visible:false,duration:300,remaining:300,endAt:null,running:false,label:'專心完成眼前的任務',sound:false}};
 }
 // Upgrade in memory. Existing texts, custom boards, and the old dismissal board are preserved.
@@ -73,4 +74,13 @@ export function validState(value:unknown):value is BoardState {
  if(new Set(v.boards.map(b=>b?.id)).size!==v.boards.length)return false;
  if(!v.boards.every(b=>b&&bounded(b.id,64)&&[...CORE_MODES,'custom'].includes(b.kind)&&bounded(b.name,12)&&bounded(b.title,40)&&bounded(b.subtitle,20)&&bounded(b.note,100)&&['blue','sage','rose'].includes(b.theme)&&typeof b.scheduleOn==='boolean'&&Array.isArray(b.tasks)&&b.tasks.length<=30&&b.tasks.every(t=>t&&bounded(t.id,64)&&bounded(t.text,100)&&bounded(t.emphasis,30))&&validRows(b.schedule,8)&&(!b.exam||(bounded(b.exam.date,10)&&validDate(b.exam.date)&&validRows(b.exam.subjects,6)&&b.exam.subjects.every(r=>Number.isInteger(r.expected)&&r.expected>=0&&r.expected<=99&&(r.actual===null||Number.isInteger(r.actual)&&r.actual>=0&&r.actual<=r.expected))))&&(b.kind!=='exam'||!!b.exam)))return false;
  const t=v.timer;return !!t&&typeof t.visible==='boolean'&&typeof t.running==='boolean'&&typeof t.sound==='boolean'&&bounded(t.label,40)&&Number.isInteger(t.duration)&&t.duration>=1&&t.duration<=10800&&Number.isInteger(t.remaining)&&t.remaining>=0&&t.remaining<=10800&&(t.endAt===null||Number.isFinite(t.endAt))&&(!t.running||t.endAt!==null);
+}
+
+/** 依班級名單帶入應到人數：每科應到改成 n；已填的實到若超過 n（名單變少）就清空，請老師重新點名 */
+export function fillExpected(exam: ExamConfig, n: number): void {
+  const count = Math.max(0, Math.min(99, Math.floor(n)));
+  for (const s of exam.subjects) {
+    s.expected = count;
+    if (s.actual !== null && s.actual > count) s.actual = null;
+  }
 }
