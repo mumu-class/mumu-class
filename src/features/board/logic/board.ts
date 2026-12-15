@@ -12,6 +12,8 @@ export type Board = { id: string; kind: BoardKind; name: string; title: string; 
 export type AutoCountdown = { on: boolean; target: string; from: string; label: string };
 export type TimerState = { visible: boolean; duration: number; remaining: number; endAt: number | null; running: boolean; label: string; sound: boolean };
 export type BoardState = { schemaVersion: 2; activeId: string; boards: Board[]; timer: TimerState };
+/** 倒數計時框平常（老師還沒設定或已收起）顯示的時間：4 分鐘 */
+export const DEFAULT_TIMER_SECONDS = 240;
 export const uid = () => globalThis.crypto.randomUUID();
 const task = (id: string, text: string, emphasis = '') => ({ id, text, emphasis });
 /** expected：應到人數預設值，傳入班級在籍人數；沒傳時沿用 V2 的 30 */
@@ -26,7 +28,7 @@ export function initialState(expected = 30): BoardState {
   {id:'cleaning',kind:'cleaning',name:'打掃',title:'打掃時間',subtitle:'一起整理教室',theme:'sage',scheduleOn:false,schedule:[],tasks:[task('c1','整理自己的座位'),task('c2','完成負責的打掃區域'),task('c3','清洗、歸位打掃用具'),task('c4','完成後請老師檢查')],note:'留意角落，也照顧公共空間。'},
   {id:'snack',kind:'snack',name:'點心',title:'點心時間',subtitle:'好好享用，整理乾淨',theme:'rose',scheduleOn:false,schedule:[],tasks:[task('k1','洗手，準備好餐具'),task('k2','坐在座位上享用點心'),task('k3','收好餐具與垃圾'),task('k4','擦拭桌面，補充水分')],note:'保持桌面與地面乾淨。'},
   {id:'exam',kind:'exam',name:'期考',title:'期考看板',subtitle:'',theme:'blue',scheduleOn:false,schedule:[],tasks:[],note:'專心作答，完成後仔細檢查。',exam:defaultExam(expected)}
- ],timer:{visible:false,duration:300,remaining:300,endAt:null,running:false,label:'專心完成眼前的任務',sound:false}});
+ ],timer:{visible:false,duration:DEFAULT_TIMER_SECONDS,remaining:DEFAULT_TIMER_SECONDS,endAt:null,running:false,label:'專心完成眼前的任務',sound:false}});
 }
 // Upgrade in memory. Existing texts, custom boards, and the old dismissal board are preserved.
 /** 新增欄位的預設值：早修、打掃、點心顯示倒數計時框；午間自動倒數到 12:50。只補沒有設定過的看板，老師關掉的不會被打開 */

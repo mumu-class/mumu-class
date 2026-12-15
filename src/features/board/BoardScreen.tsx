@@ -1,6 +1,6 @@
 import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Bell,Clock3,Timer,Check,Sun,Users} from 'lucide-react';
-import {activeSchedule,autoCountdownStatus,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type ScheduleItem} from './logic/board';
+import {activeSchedule,autoCountdownStatus,DEFAULT_TIMER_SECONDS,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type ScheduleItem} from './logic/board';
 import ExamScreen from './ExamScreen';
 export type WaitingList = {status:'unlinked'|'loading'|'ready'|'none'|'error';seats:number[]};
 /**
@@ -110,7 +110,10 @@ export default function BoardScreen({board,timer,now,onEdit,previewTime,classNam
    {side&&<aside className={`screen-side ${hasPanel&&(showTimer||showAuto)?'both':''}`}>
     {isBreak?<WaitingPanel data={waitingList}/>:board.scheduleOn&&<section className="schedule-card"><div className="card-heading"><h2>{board.name}行程</h2></div><ScheduleList layout={layout} renderRow={r=><div key={r.id} className={`schedule-row depth-${depthOf.get(r.id)??0} ${current===r.id?'current':ongoing.has(r.id)?'ongoing':''} ${clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?'past':''}`}><div className="schedule-time">{r.start}<span>－</span>{r.end}</div><div className="schedule-title">{r.text||'未命名行程'}{current===r.id?<span className="now-badge">現在</span>:ongoing.has(r.id)?<span className="ongoing-badge">進行中</span>:clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?<Check className="past-check"/>:null}</div></div>}/>{!board.schedule.length&&<p className="schedule-empty">加入行程時間<br/>讓現在的任務亮起</p>}</section>}
     {showAuto&&board.autoCountdown&&<section className={`timer-card auto-countdown ${auto.phase==='done'?'finished glow':''}`} aria-label={`自動倒數到 ${board.autoCountdown.target}`}><div className="timer-heading"><Timer/><span>{auto.phase==='done'?'時間到囉':`倒數到 ${board.autoCountdown.target}`}</span></div><div className="timer-digits">{displayDuration(auto.remaining)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,auto.remaining/auto.total*100)}%`}}/></div><div className="timer-caption">{board.autoCountdown.label||(auto.phase==='done'?'把手邊的事情收個尾。':'')}</div></section>}
-    {showTimer&&<section className={`timer-card ${seconds===0?'finished glow':''}`}><div className="timer-heading"><Timer/><span>{seconds===0?'時間到囉':timer.running?'倒數計時':!timer.endAt&&seconds===timer.duration?'準備倒數':'倒數已暫停'}</span></div><div className="timer-digits">{displayDuration(seconds)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,seconds/timer.duration*100)}%`}}/></div><div className="timer-caption">{seconds===0?'把手邊的事情收個尾。':timer.label}</div></section>}
+    {showTimer&&(()=>{
+     // 老師還沒設定或已收起倒數時，倒數框平常顯示 4 分鐘「準備倒數」；設定開始後顯示實際倒數
+     const idle=!timer.visible;const sec=idle?DEFAULT_TIMER_SECONDS:seconds;const total=idle?DEFAULT_TIMER_SECONDS:timer.duration;
+     return <section className={`timer-card ${sec===0?'finished glow':''}`}><div className="timer-heading"><Timer/><span>{sec===0?'時間到囉':!idle&&timer.running?'倒數計時':idle||(!timer.endAt&&sec===total)?'準備倒數':'倒數已暫停'}</span></div><div className="timer-digits">{displayDuration(sec)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,sec/total*100)}%`}}/></div><div className="timer-caption">{sec===0?'把手邊的事情收個尾。':timer.label}</div></section>;})()}
    </aside>}
   </div>}
   {board.note&&<footer className="screen-note"><Bell/><span>{board.note}</span></footer>}

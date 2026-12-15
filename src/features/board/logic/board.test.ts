@@ -34,6 +34,7 @@ test("countdown uses absolute end time, including after sleeping or reopening", 
   assert.equal(remainingSeconds(t, 100001), 0);
   assert.equal(remainingSeconds({ ...t, running: false, remaining: 45 }, 999999), 45);
   assert.equal(displayDuration(3600), "60:00");
+  assert.equal(initialState().timer.duration, 240, "倒數預設 4 分鐘");
 });
 
 test("valid default and rejected malformed state", () => {
