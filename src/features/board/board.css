@@ -53,3 +53,38 @@
 .mumu-board .preview-rows li.ongoing b{background:#f0f3ec;color:#71965f}
 .mumu-board .preview-rows li.past{opacity:.55}
 .mumu-board .time-preview-box .preview-note{margin:10px 0 0}
+
+/* 時間行程全部顯示：字級由 ScheduleList 自動填滿（--sched-size），放不下時分左右兩欄 */
+.mumu-board .schedule-list.fit-sched{display:flex;flex-direction:column;justify-content:space-evenly;gap:.3cqw;flex:1;min-height:0}
+.mumu-board .schedule-list.fit-sched:not(.two)>.schedule-col{display:contents}
+.mumu-board .schedule-list.fit-sched.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);column-gap:1.2cqw}
+.mumu-board .schedule-list.fit-sched.two>.schedule-col{display:flex;flex-direction:column;justify-content:space-evenly;gap:.3cqw;min-height:0;min-width:0}
+.mumu-board .schedule-card .fit-sched .schedule-row .schedule-title{font-size:var(--sched-size);line-height:1.18;word-break:keep-all;overflow-wrap:anywhere}
+.mumu-board .schedule-card .fit-sched .schedule-row .schedule-time{font-size:calc(var(--sched-size)*.6);line-height:1.2}
+.mumu-board .schedule-card .fit-sched .schedule-row .now-badge,.mumu-board .schedule-card .fit-sched .schedule-row .ongoing-badge{font-size:calc(var(--sched-size)*.5)}
+.mumu-board .schedule-card .fit-sched .schedule-row .past-check{width:calc(var(--sched-size)*.7);height:calc(var(--sched-size)*.7)}
+
+/* 只有倒數、沒有行程時：倒數放在最右邊的窄直框（約畫面 20%），直式排列 */
+.mumu-board .has-side.narrow-side .screen-body{grid-template-columns:minmax(0,1fr) 19cqw}
+.mumu-board .narrow-side .screen-side .timer-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2cqw;padding:1.6cqw 1.2cqw;text-align:center}
+.mumu-board .narrow-side .screen-side .timer-heading{flex-direction:column;gap:.5cqw;font-size:var(--screen-small)}
+.mumu-board .narrow-side .screen-side .timer-heading svg{width:2.4cqw;height:2.4cqw}
+.mumu-board .narrow-side .screen-side .timer-digits{font-size:5.4cqw;line-height:1.1;letter-spacing:-.03em}
+.mumu-board .narrow-side .screen-side .timer-progress{width:100%;margin:0}
+.mumu-board .narrow-side .screen-side .timer-caption{font-size:var(--screen-small);line-height:1.35}
+/* 時間到：整個框亮起並緩慢閃爍（無聲）；系統設定減少動態時只亮不閃 */
+.mumu-board .timer-card.glow{background:#fbe3c8;border-color:#e9b98a;color:#9a5a2c;box-shadow:0 0 0 .25cqw #f2c99f80,0 0 2.2cqw #f0b47a66;animation:mb-glow 1.8s ease-in-out infinite}
+.mumu-board .timer-card.glow .timer-progress{background:#f0cfa9}
+@keyframes mb-glow{0%,100%{box-shadow:0 0 0 .25cqw #f2c99f80,0 0 2.2cqw #f0b47a55}50%{box-shadow:0 0 0 .5cqw #f2c99fcc,0 0 3.6cqw #f0b47aaa}}
+@media (prefers-reduced-motion:reduce){.mumu-board .timer-card.glow{animation:none}}
+
+/* 編輯面板：倒數設定 */
+.mumu-board .countdown-settings{margin-top:25px;padding-top:18px;border-top:1px solid #e2e7dc}
+.mumu-board .auto-countdown-fields{padding:14px;background:#fff;border:1px solid #e2e7dc;border-radius:12px;margin-bottom:6px}
+.mumu-board .auto-countdown-fields .field-help{margin:0}
+.mumu-board .auto-countdown-fields .validation-error{display:block;font-weight:500}
+
+/* 版面留白（老師回饋：不要過度滿版）：自動字級量測時也包含這些留白 */
+.mumu-board .task-list.fit{padding:1.2cqw 1.6cqw 1.2cqw 0}
+.mumu-board .task-list.fit.two-col{column-gap:3cqw}
+.mumu-board .schedule-list.fit-sched{padding:.6cqw .4cqw .6cqw 0}

@@ -1,7 +1,7 @@
 // 移植自看板 V2 tests/board.test.mjs，案例與邊界不變
 import { assert, test } from "vitest";
 import {
-  activeSchedule, CORE_MODES, ongoingSchedule, scheduleLayout, displayDuration, examSession, fillExpected, initialState, remainingSeconds, scheduleError,
+  activeSchedule, autoCountdownStatus, CORE_MODES, ongoingSchedule, scheduleLayout, displayDuration, examSession, fillExpected, initialState, remainingSeconds, scheduleError,
   taipeiClock, upgradeState, validState, type Board, type ExamConfig,
 } from "./board";
 
@@ -34,6 +34,7 @@ test("countdown uses absolute end time, including after sleeping or reopening", 
   assert.equal(remainingSeconds(t, 100001), 0);
   assert.equal(remainingSeconds({ ...t, running: false, remaining: 45 }, 999999), 45);
   assert.equal(displayDuration(3600), "60:00");
+  assert.equal(initialState().timer.duration, 240, "倒數預設 4 分鐘");
 });
 
 test("valid default and rejected malformed state", () => {
@@ -149,4 +150,34 @@ test("board schedules may overlap: nested rows indent and the innermost lights u
   const e = kind(s, "exam").exam!;
   e.subjects[1].start = "09:00";
   assert.equal(validState(s), false, "期考考程重疊仍不能儲存");
+});
+
+test("timer box and noon auto countdown defaults are filled once and stay valid", () => {
+  const s = upgradeState(initialState());
+  assert.equal(kind(s, "morning").timerBox, true);
+  assert.equal(kind(s, "cleaning").timerBox, true);
+  assert.equal(kind(s, "snack").timerBox, true);
+  assert.equal(kind(s, "break").timerBox, undefined);
+  assert.deepEqual(kind(s, "noon").autoCountdown, { on: true, target: "12:50", from: "", label: "完成任務" });
+  assert.equal(validState(s), true);
+  kind(s, "morning").timerBox = false;
+  assert.equal(kind(upgradeState(s), "morning").timerBox, false, "老師關掉的不會被打開");
+  kind(s, "noon").autoCountdown!.from = "13:00";
+  assert.equal(validState(s), false, "開始顯示時間要早於目標時間");
+});
+
+test("auto countdown runs from the first schedule start to the target, then glows for 10 minutes", () => {
+  const a = { on: true, target: "12:50", from: "", label: "完成任務" };
+  const rows = [{ id: "a", start: "12:15", end: "12:45", text: "午餐" }, { id: "b", start: "12:50", end: "13:00", text: "安靜" }];
+  const at = (t: string) => Date.parse(`2026-12-16T${t}+08:00`);
+  assert.equal(autoCountdownStatus(a, rows, at("12:14:59")).phase, "hidden");
+  const r = autoCountdownStatus(a, rows, at("12:15:00"));
+  assert.equal(r.phase, "running"); assert.equal(r.remaining, 35 * 60); assert.equal(r.total, 35 * 60);
+  assert.equal(autoCountdownStatus(a, rows, at("12:49:59")).remaining, 1);
+  assert.equal(autoCountdownStatus(a, rows, at("12:50:00")).phase, "done");
+  assert.equal(autoCountdownStatus(a, rows, at("12:59:59")).phase, "done");
+  assert.equal(autoCountdownStatus(a, rows, at("13:00:00")).phase, "hidden");
+  assert.equal(autoCountdownStatus({ ...a, from: "12:40" }, rows, at("12:39:59")).phase, "hidden");
+  assert.equal(autoCountdownStatus({ ...a, on: false }, rows, at("12:30:00")).phase, "hidden");
+  assert.equal(autoCountdownStatus(a, [], at("12:20:00")).phase, "running", "沒有行程時從目標前 30 分鐘開始");
 });

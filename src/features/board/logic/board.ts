@@ -6,9 +6,14 @@ export type BoardKind = typeof CORE_MODES[number] | 'custom';
 export const MODE_NAMES: Record<BoardKind,string> = {morning:'早修',break:'課間',noon:'午間',cleaning:'打掃',snack:'點心',exam:'期考',custom:'自訂'};
 export type ExamSubject = ScheduleItem & { expected: number; actual: number | null };
 export type ExamConfig = { date: string; subjects: ExamSubject[] };
-export type Board = { id: string; kind: BoardKind; name: string; title: string; subtitle: string; tasks: Task[]; note: string; scheduleOn: boolean; schedule: ScheduleItem[]; theme: 'blue' | 'sage' | 'rose'; exam?: ExamConfig };
+export type Board = { id: string; kind: BoardKind; name: string; title: string; subtitle: string; tasks: Task[]; note: string; scheduleOn: boolean; schedule: ScheduleItem[]; theme: 'blue' | 'sage' | 'rose'; exam?: ExamConfig;
+  /** 顯示倒數計時框（老師手動設定、按開始）；沒有行程時放在最右邊的窄直框 */ timerBox?: boolean;
+  /** 自動倒數：從 from（空白＝第一段行程開始）倒數到 target，時間到亮燈、無聲 */ autoCountdown?: AutoCountdown };
+export type AutoCountdown = { on: boolean; target: string; from: string; label: string };
 export type TimerState = { visible: boolean; duration: number; remaining: number; endAt: number | null; running: boolean; label: string; sound: boolean };
 export type BoardState = { schemaVersion: 2; activeId: string; boards: Board[]; timer: TimerState };
+/** 倒數計時框平常（老師還沒設定或已收起）顯示的時間：4 分鐘 */
+export const DEFAULT_TIMER_SECONDS = 240;
 export const uid = () => globalThis.crypto.randomUUID();
 const task = (id: string, text: string, emphasis = '') => ({ id, text, emphasis });
 /** expected：應到人數預設值，傳入班級在籍人數；沒傳時沿用 V2 的 30 */
@@ -16,24 +21,35 @@ export function defaultExam(expected = 30): ExamConfig {
  return {date:'',subjects:[{id:'exam-1',start:'08:40',end:'09:20',text:'國語',expected,actual:null},{id:'exam-2',start:'09:40',end:'10:20',text:'數學',expected,actual:null},{id:'exam-3',start:'10:40',end:'11:20',text:'社會',expected,actual:null}]};
 }
 export function initialState(expected = 30): BoardState {
- return {schemaVersion:2,activeId:'morning',boards:[
+ return withFeatureDefaults({schemaVersion:2,activeId:'morning',boards:[
   {id:'morning',kind:'morning',name:'早修',title:'早修提醒',subtitle:'依照順序完成',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('m1','收好今日書包','完成後打卡'),task('m2','交作業、聯絡簿','完成後打卡'),task('m3','拿出國乙本、iPad'),task('m4','訂正國課練','完成後打卡'),task('m5','訂正國卷、社卷','交給老師'),task('m6','閱讀共讀書')],note:'準備好了，就開始閱讀。'},
   {id:'break',kind:'break',name:'課間',title:'課間提醒',subtitle:'下一堂課前',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('b1','準備下一堂課的用品'),task('b2','喝水、上廁所'),task('b3','留班同學先完成任務')],note:'完成任務後，再安心下課。'},
   {id:'noon',kind:'noon',name:'午間',title:'午間時光',subtitle:'個人任務',theme:'sage',scheduleOn:true,tasks:[task('n1','完成今天的個人任務'),task('n2','整理桌面與座位'),task('n3','準備下午的課本'),task('n4','完成後，安靜閱讀')],note:'留意亮起的行程。',schedule:[{id:'s1',start:'12:00',end:'12:30',text:'午餐時間'},{id:'s2',start:'12:30',end:'12:40',text:'整理與潔牙'},{id:'s3',start:'12:40',end:'13:00',text:'個人任務'},{id:'s4',start:'13:00',end:'13:30',text:'安靜午休'}]},
   {id:'cleaning',kind:'cleaning',name:'打掃',title:'打掃時間',subtitle:'一起整理教室',theme:'sage',scheduleOn:false,schedule:[],tasks:[task('c1','整理自己的座位'),task('c2','完成負責的打掃區域'),task('c3','清洗、歸位打掃用具'),task('c4','完成後請老師檢查')],note:'留意角落，也照顧公共空間。'},
   {id:'snack',kind:'snack',name:'點心',title:'點心時間',subtitle:'好好享用，整理乾淨',theme:'rose',scheduleOn:false,schedule:[],tasks:[task('k1','洗手，準備好餐具'),task('k2','坐在座位上享用點心'),task('k3','收好餐具與垃圾'),task('k4','擦拭桌面，補充水分')],note:'保持桌面與地面乾淨。'},
   {id:'exam',kind:'exam',name:'期考',title:'期考看板',subtitle:'',theme:'blue',scheduleOn:false,schedule:[],tasks:[],note:'專心作答，完成後仔細檢查。',exam:defaultExam(expected)}
- ],timer:{visible:false,duration:300,remaining:300,endAt:null,running:false,label:'專心完成眼前的任務',sound:false}};
+ ],timer:{visible:false,duration:DEFAULT_TIMER_SECONDS,remaining:DEFAULT_TIMER_SECONDS,endAt:null,running:false,label:'專心完成眼前的任務',sound:false}});
 }
 // Upgrade in memory. Existing texts, custom boards, and the old dismissal board are preserved.
+/** 新增欄位的預設值：早修、打掃、點心顯示倒數計時框；午間自動倒數到 12:50。只補沒有設定過的看板，老師關掉的不會被打開 */
+const FEATURE_DEFAULTS:Partial<Record<BoardKind,Pick<Board,'timerBox'|'autoCountdown'>>>={
+ morning:{timerBox:true},cleaning:{timerBox:true},snack:{timerBox:true},
+ noon:{autoCountdown:{on:true,target:'12:50',from:'',label:'完成任務'}},
+};
+function withFeatureDefaults(s:BoardState):BoardState{
+ for(const b of s.boards){const d=FEATURE_DEFAULTS[b.kind];if(!d)continue;
+  if(b.timerBox===undefined&&d.timerBox!==undefined)b.timerBox=d.timerBox;
+  if(b.autoCountdown===undefined&&d.autoCountdown)b.autoCountdown={...d.autoCountdown};}
+ return s;
+}
 export function upgradeState(value: unknown): BoardState {
  const s=structuredClone(value) as BoardState;
- if(s.schemaVersion===2)return s;
+ if(s.schemaVersion===2)return withFeatureDefaults(s);
  const defaults=initialState();
  const old=s.boards.map(b=>({...b,kind:(CORE_MODES.includes(b.id as typeof CORE_MODES[number])?b.id:'custom') as BoardKind}));
  const core=defaults.boards.map(d=>{const previous=old.find(b=>b.kind===d.kind);return previous?{...previous,name:d.name,exam:d.kind==='exam'?(previous.exam??defaultExam()):previous.exam}:d;});
  const ids=new Set(core.map(b=>b.id));const rest=old.filter(b=>!ids.has(b.id));
- return {...s,schemaVersion:2,boards:[...core,...rest]};
+ return withFeatureDefaults({...s,schemaVersion:2,boards:[...core,...rest]});
 }
 export const minutes = (s: string) => Number(s.slice(0,2))*60+Number(s.slice(3));
 export const isTime = (s: unknown): s is string => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
@@ -94,6 +110,8 @@ export function validState(value:unknown):value is BoardState {
  if(v.schemaVersion!==2||!Array.isArray(v.boards)||!v.boards.length||v.boards.length>30||!v.boards.some(b=>b?.id===v.activeId))return false;
  if(new Set(v.boards.map(b=>b?.id)).size!==v.boards.length)return false;
  if(!v.boards.every(b=>b&&bounded(b.id,64)&&[...CORE_MODES,'custom'].includes(b.kind)&&bounded(b.name,12)&&bounded(b.title,40)&&bounded(b.subtitle,20)&&bounded(b.note,100)&&['blue','sage','rose'].includes(b.theme)&&typeof b.scheduleOn==='boolean'&&Array.isArray(b.tasks)&&b.tasks.length<=30&&b.tasks.every(t=>t&&bounded(t.id,64)&&bounded(t.text,100)&&bounded(t.emphasis,30))&&validRows(b.schedule,8,true)&&(!b.exam||(bounded(b.exam.date,10)&&validDate(b.exam.date)&&validRows(b.exam.subjects,6)&&b.exam.subjects.every(r=>Number.isInteger(r.expected)&&r.expected>=0&&r.expected<=99&&(r.actual===null||Number.isInteger(r.actual)&&r.actual>=0&&r.actual<=r.expected))))&&(b.kind!=='exam'||!!b.exam)))return false;
+ const validAuto=(a:unknown)=>{if(a===undefined)return true;const x=a as AutoCountdown;return !!x&&typeof x.on==='boolean'&&isTime(x.target)&&(x.from===''||isTime(x.from)&&minutes(x.from)<minutes(x.target))&&bounded(x.label,20);};
+ if(!v.boards.every(b=>(b.timerBox===undefined||typeof b.timerBox==='boolean')&&validAuto(b.autoCountdown)))return false;
  const t=v.timer;return !!t&&typeof t.visible==='boolean'&&typeof t.running==='boolean'&&typeof t.sound==='boolean'&&bounded(t.label,40)&&Number.isInteger(t.duration)&&t.duration>=1&&t.duration<=10800&&Number.isInteger(t.remaining)&&t.remaining>=0&&t.remaining<=10800&&(t.endAt===null||Number.isFinite(t.endAt))&&(!t.running||t.endAt!==null);
 }
 
@@ -104,4 +122,23 @@ export function fillExpected(exam: ExamConfig, n: number): void {
     s.expected = count;
     if (s.actual !== null && s.actual > count) s.actual = null;
   }
+}
+
+/**
+ * 自動倒數的狀態（臺灣時間）：
+ * - 開始顯示前、時間到 10 分鐘後：hidden（不顯示）
+ * - 開始顯示～目標時間：running，remaining 為剩餘秒數
+ * - 目標時間起 10 分鐘內：done（亮燈，無聲）
+ * 開始顯示時間沒填時，用第一段行程的開始時間；沒有行程就從目標前 30 分鐘開始。
+ */
+export const AUTO_DONE_SECONDS=600;
+export function autoCountdownStatus(a:AutoCountdown|undefined,schedule:ScheduleItem[],now:number):{phase:'hidden'|'running'|'done';remaining:number;total:number}{
+ if(!a?.on||!isTime(a.target))return {phase:'hidden',remaining:0,total:0};
+ const c=taipeiClock(now);const sec=c.minutes*60+Number(c.second);const target=minutes(a.target)*60;
+ const firstStart=[...schedule].filter(r=>isTime(r.start)).map(r=>minutes(r.start)*60).filter(x=>x<target).sort((x,y)=>x-y)[0];
+ const from=a.from&&isTime(a.from)?minutes(a.from)*60:firstStart??target-1800;
+ const total=Math.max(1,target-from);
+ if(sec<from||sec>=target+AUTO_DONE_SECONDS)return {phase:'hidden',remaining:0,total};
+ if(sec<target)return {phase:'running',remaining:target-sec,total};
+ return {phase:'done',remaining:0,total};
 }
