@@ -1,0 +1,76 @@
+// 班級看板的資料結構與純時間運算（移植自看板 V2 lib/board.ts，邏輯不變）。時間一律以臺灣時間（Asia/Taipei）判定。
+export type Task = { id: string; text: string; emphasis: string };
+export type ScheduleItem = { id: string; start: string; end: string; text: string };
+export const CORE_MODES = ['morning','break','noon','cleaning','snack','exam'] as const;
+export type BoardKind = typeof CORE_MODES[number] | 'custom';
+export const MODE_NAMES: Record<BoardKind,string> = {morning:'早修',break:'課間',noon:'午間',cleaning:'打掃',snack:'點心',exam:'期考',custom:'自訂'};
+export type ExamSubject = ScheduleItem & { expected: number; actual: number | null };
+export type ExamConfig = { date: string; subjects: ExamSubject[] };
+export type Board = { id: string; kind: BoardKind; name: string; title: string; subtitle: string; tasks: Task[]; note: string; scheduleOn: boolean; schedule: ScheduleItem[]; theme: 'blue' | 'sage' | 'rose'; exam?: ExamConfig };
+export type TimerState = { visible: boolean; duration: number; remaining: number; endAt: number | null; running: boolean; label: string; sound: boolean };
+export type BoardState = { schemaVersion: 2; activeId: string; boards: Board[]; timer: TimerState };
+export const uid = () => globalThis.crypto.randomUUID();
+const task = (id: string, text: string, emphasis = '') => ({ id, text, emphasis });
+export function defaultExam(): ExamConfig {
+ return {date:'',subjects:[{id:'exam-1',start:'08:40',end:'09:20',text:'國語',expected:30,actual:null},{id:'exam-2',start:'09:40',end:'10:20',text:'數學',expected:30,actual:null},{id:'exam-3',start:'10:40',end:'11:20',text:'社會',expected:30,actual:null}]};
+}
+export function initialState(): BoardState {
+ return {schemaVersion:2,activeId:'morning',boards:[
+  {id:'morning',kind:'morning',name:'早修',title:'早修提醒',subtitle:'依照順序完成',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('m1','收好今日書包','完成後打卡'),task('m2','交作業、聯絡簿','完成後打卡'),task('m3','拿出國乙本、iPad'),task('m4','訂正國課練','完成後打卡'),task('m5','訂正國卷、社卷','交給老師'),task('m6','閱讀共讀書')],note:'準備好了，就開始閱讀。'},
+  {id:'break',kind:'break',name:'課間',title:'課間提醒',subtitle:'下一堂課前',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('b1','準備下一堂課的用品'),task('b2','喝水、上廁所'),task('b3','留班同學先完成任務')],note:'完成任務後，再安心下課。'},
+  {id:'noon',kind:'noon',name:'午間',title:'午間時光',subtitle:'個人任務',theme:'sage',scheduleOn:true,tasks:[task('n1','完成今天的個人任務'),task('n2','整理桌面與座位'),task('n3','準備下午的課本'),task('n4','完成後，安靜閱讀')],note:'留意亮起的行程。',schedule:[{id:'s1',start:'12:00',end:'12:30',text:'午餐時間'},{id:'s2',start:'12:30',end:'12:40',text:'整理與潔牙'},{id:'s3',start:'12:40',end:'13:00',text:'個人任務'},{id:'s4',start:'13:00',end:'13:30',text:'安靜午休'}]},
+  {id:'cleaning',kind:'cleaning',name:'打掃',title:'打掃時間',subtitle:'一起整理教室',theme:'sage',scheduleOn:false,schedule:[],tasks:[task('c1','整理自己的座位'),task('c2','完成負責的打掃區域'),task('c3','清洗、歸位打掃用具'),task('c4','完成後請老師檢查')],note:'留意角落，也照顧公共空間。'},
+  {id:'snack',kind:'snack',name:'點心',title:'點心時間',subtitle:'好好享用，整理乾淨',theme:'rose',scheduleOn:false,schedule:[],tasks:[task('k1','洗手，準備好餐具'),task('k2','坐在座位上享用點心'),task('k3','收好餐具與垃圾'),task('k4','擦拭桌面，補充水分')],note:'保持桌面與地面乾淨。'},
+  {id:'exam',kind:'exam',name:'期考',title:'期考看板',subtitle:'',theme:'blue',scheduleOn:false,schedule:[],tasks:[],note:'專心作答，完成後仔細檢查。',exam:defaultExam()}
+ ],timer:{visible:false,duration:300,remaining:300,endAt:null,running:false,label:'專心完成眼前的任務',sound:false}};
+}
+// Upgrade in memory. Existing texts, custom boards, and the old dismissal board are preserved.
+export function upgradeState(value: unknown): BoardState {
+ const s=structuredClone(value) as BoardState;
+ if(s.schemaVersion===2)return s;
+ const defaults=initialState();
+ const old=s.boards.map(b=>({...b,kind:(CORE_MODES.includes(b.id as typeof CORE_MODES[number])?b.id:'custom') as BoardKind}));
+ const core=defaults.boards.map(d=>{const previous=old.find(b=>b.kind===d.kind);return previous?{...previous,name:d.name,exam:d.kind==='exam'?(previous.exam??defaultExam()):previous.exam}:d;});
+ const ids=new Set(core.map(b=>b.id));const rest=old.filter(b=>!ids.has(b.id));
+ return {...s,schemaVersion:2,boards:[...core,...rest]};
+}
+export const minutes = (s: string) => Number(s.slice(0,2))*60+Number(s.slice(3));
+export const isTime = (s: unknown): s is string => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+export const taipeiDate = (now:number) => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
+export function scheduleError(rows: ScheduleItem[]): string | null {
+ if(rows.some(r=>!isTime(r.start)||!isTime(r.end)||minutes(r.end)<=minutes(r.start)))return '每個行程的結束時間需晚於開始時間。';
+ const sorted=[...rows].sort((a,b)=>minutes(a.start)-minutes(b.start));
+ if(sorted.some((r,i)=>i>0&&minutes(r.start)<minutes(sorted[i-1].end)))return '行程時間有重疊，請調整後再儲存。';
+ return null;
+}
+export function taipeiClock(now:number){
+ const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now));
+ const get=(key:string)=>p.find(x=>x.type===key)?.value??'00';return {hour:get('hour'),minute:get('minute'),second:get('second'),minutes:Number(get('hour'))*60+Number(get('minute'))};
+}
+export const activeSchedule=(rows:ScheduleItem[],currentMinutes:number)=>rows.find(r=>minutes(r.start)<=currentMinutes&&currentMinutes<minutes(r.end))?.id??null;
+export const remainingSeconds=(timer:TimerState,now:number)=>timer.running&&timer.endAt!==null?Math.max(0,Math.ceil((timer.endAt-now)/1000)):timer.remaining;
+export const displayDuration=(seconds:number)=>`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
+export type ExamPhase='unconfigured'|'empty'|'upcoming'|'active'|'break'|'finished'|'other-date';
+export function examSession(exam:ExamConfig,now:number){
+ const subjects=[...exam.subjects].sort((a,b)=>a.start.localeCompare(b.start));
+ const result=(phase:ExamPhase,subject:ExamSubject|null,remaining=0,progress=0)=>({phase,subject,remaining,progress,activeId:phase==='active'?subject?.id??null:null,warning:phase==='active'&&remaining>0&&remaining<=300?'five':phase==='active'&&remaining>0&&remaining<=600?'ten':'normal'} as const);
+ if(!subjects.length)return result('empty',null);
+ if(!exam.date)return result('unconfigured',subjects[0]);
+ if(exam.date!==taipeiDate(now))return result('other-date',subjects[0]);
+ const stamp=(t:string)=>Date.parse(`${exam.date}T${t}:00+08:00`);
+ const active=subjects.find(s=>stamp(s.start)<=now&&now<stamp(s.end));
+ if(active){const remaining=Math.max(0,Math.ceil((stamp(active.end)-now)/1000));const duration=(stamp(active.end)-stamp(active.start))/1000;return result('active',active,remaining,Math.min(1,Math.max(0,1-remaining/duration)));}
+ const next=subjects.find(s=>stamp(s.start)>now);
+ if(next)return result(subjects[0].id===next.id?'upcoming':'break',next);
+ return result('finished',subjects.at(-1)!,0,1);
+}
+const bounded=(s:unknown,max:number)=>typeof s==='string'&&s.length<=max;
+const validDate=(s:string)=>s===''||/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00+08:00'))&&taipeiDate(Date.parse(s+'T12:00:00+08:00'))===s;
+const validRows=(rows:unknown,max:number)=>Array.isArray(rows)&&rows.length<=max&&new Set(rows.map(r=>r?.id)).size===rows.length&&rows.every(r=>r&&bounded(r.id,64)&&bounded(r.text,40)&&isTime(r.start)&&isTime(r.end))&&!scheduleError(rows);
+export function validState(value:unknown):value is BoardState {
+ if(!value||typeof value!=='object')return false;const v=value as BoardState;
+ if(v.schemaVersion!==2||!Array.isArray(v.boards)||!v.boards.length||v.boards.length>30||!v.boards.some(b=>b?.id===v.activeId))return false;
+ if(new Set(v.boards.map(b=>b?.id)).size!==v.boards.length)return false;
+ if(!v.boards.every(b=>b&&bounded(b.id,64)&&[...CORE_MODES,'custom'].includes(b.kind)&&bounded(b.name,12)&&bounded(b.title,40)&&bounded(b.subtitle,20)&&bounded(b.note,100)&&['blue','sage','rose'].includes(b.theme)&&typeof b.scheduleOn==='boolean'&&Array.isArray(b.tasks)&&b.tasks.length<=30&&b.tasks.every(t=>t&&bounded(t.id,64)&&bounded(t.text,100)&&bounded(t.emphasis,30))&&validRows(b.schedule,8)&&(!b.exam||(bounded(b.exam.date,10)&&validDate(b.exam.date)&&validRows(b.exam.subjects,6)&&b.exam.subjects.every(r=>Number.isInteger(r.expected)&&r.expected>=0&&r.expected<=99&&(r.actual===null||Number.isInteger(r.actual)&&r.actual>=0&&r.actual<=r.expected))))&&(b.kind!=='exam'||!!b.exam)))return false;
+ const t=v.timer;return !!t&&typeof t.visible==='boolean'&&typeof t.running==='boolean'&&typeof t.sound==='boolean'&&bounded(t.label,40)&&Number.isInteger(t.duration)&&t.duration>=1&&t.duration<=10800&&Number.isInteger(t.remaining)&&t.remaining>=0&&t.remaining<=10800&&(t.endAt===null||Number.isFinite(t.endAt))&&(!t.running||t.endAt!==null);
+}

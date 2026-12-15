@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { supabaseConfigured } from "../lib/supabase";
 import { Loading } from "../shared/ui";
+import { BoardPage } from "../features/board/BoardPage";
 import { CheckinArchive } from "../features/checkin/CheckinArchive";
 import { CheckinBoard } from "../features/checkin/CheckinBoard";
 import { CheckinHistory } from "../features/checkin/CheckinHistory";
@@ -62,6 +63,8 @@ export function App() {
         <ClassroomGuard>
           <Routes>
             <Route path="/seating/:layoutId/print" element={<SeatingPrint />} />
+            <Route path="/board" element={<BoardPage />} />
+            <Route path="/board/screen" element={<BoardPage readonly />} />
             <Route element={<Layout />}>
               <Route path="/homework" element={<HomeworkToday />} />
               <Route path="/homework/missing" element={<HomeworkMissing />} />
