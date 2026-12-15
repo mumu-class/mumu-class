@@ -53,3 +53,13 @@
 .mumu-board .preview-rows li.ongoing b{background:#f0f3ec;color:#71965f}
 .mumu-board .preview-rows li.past{opacity:.55}
 .mumu-board .time-preview-box .preview-note{margin:10px 0 0}
+
+/* 時間行程全部顯示：字級由 ScheduleList 自動填滿（--sched-size），放不下時分左右兩欄 */
+.mumu-board .schedule-list.fit-sched{display:flex;flex-direction:column;justify-content:space-evenly;gap:.3cqw;flex:1;min-height:0}
+.mumu-board .schedule-list.fit-sched:not(.two)>.schedule-col{display:contents}
+.mumu-board .schedule-list.fit-sched.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);column-gap:1.2cqw}
+.mumu-board .schedule-list.fit-sched.two>.schedule-col{display:flex;flex-direction:column;justify-content:space-evenly;gap:.3cqw;min-height:0;min-width:0}
+.mumu-board .schedule-card .fit-sched .schedule-row .schedule-title{font-size:var(--sched-size);line-height:1.18;word-break:keep-all;overflow-wrap:anywhere}
+.mumu-board .schedule-card .fit-sched .schedule-row .schedule-time{font-size:calc(var(--sched-size)*.6);line-height:1.2}
+.mumu-board .schedule-card .fit-sched .schedule-row .now-badge,.mumu-board .schedule-card .fit-sched .schedule-row .ongoing-badge{font-size:calc(var(--sched-size)*.5)}
+.mumu-board .schedule-card .fit-sched .schedule-row .past-check{width:calc(var(--sched-size)*.7);height:calc(var(--sched-size)*.7)}

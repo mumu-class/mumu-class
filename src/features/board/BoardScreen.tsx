@@ -1,6 +1,6 @@
-import {useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Bell,Clock3,Timer,Check,Sun,Users} from 'lucide-react';
-import {activeSchedule,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState} from './logic/board';
+import {activeSchedule,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type ScheduleItem} from './logic/board';
 import ExamScreen from './ExamScreen';
 export type WaitingList = {status:'unlinked'|'loading'|'ready'|'none'|'error';seats:number[]};
 /**
@@ -43,6 +43,42 @@ function useFitTaskSize(count:number,deps:unknown[]){
 function WaitingPanel({data}:{data:WaitingList}){
  return <section className="waiting-card"><div className="card-heading"><h2><Users/>留班名單</h2></div><p className="waiting-description">一般任務尚未全部打卡</p>{data.status==='ready'?data.seats.length?<div className="seat-grid">{[...new Set(data.seats)].sort((a,b)=>a-b).map(n=><span key={n}>{String(n).padStart(2,'0')}</span>)}</div>:<div className="waiting-empty">全員完成</div>:<div className="waiting-unlinked"><Users/><strong>{data.status==='unlinked'?'尚未連結打卡牆':data.status==='loading'?'正在讀取名單':data.status==='none'?'目前沒有一般任務':'暫時無法讀取名單'}</strong><span>{data.status==='unlinked'?'連結完成後，自動顯示座號':data.status==='none'?'任務打卡新增任務後，會自動列出座號':'請稍後再確認'}</span></div>}<p className="waiting-rule">不含午間打卡</p></section>;
 }
+/**
+ * 時間行程全部顯示（不再只顯示 4 段）。字級自動填滿：先試一欄，放不下或字太小就分左右兩欄；
+ * 分欄時以「最外層行程＋縮排在它裡面的行程」為一組，同一組不會被拆到兩欄。
+ */
+const SCHED_MAX=2.9,SCHED_MIN=1.5,SCHED_ONE_OK=2.4;
+function splitGroups(layout:{row:ScheduleItem;depth:number}[]){
+ const groups:{row:ScheduleItem;depth:number}[][]=[];
+ for(const x of layout){if(x.depth===0||!groups.length)groups.push([x]);else groups[groups.length-1].push(x);}
+ let best=1,diff=Infinity;const total=layout.length;let acc=0;
+ for(let i=1;i<groups.length;i++){acc+=groups[i-1].length;const d=Math.abs(total-2*acc);if(d<diff){diff=d;best=i;}}
+ return groups.length<2?[layout,[]]:[groups.slice(0,best).flat(),groups.slice(best).flat()];
+}
+function ScheduleList({layout,renderRow}:{layout:{row:ScheduleItem;depth:number}[];renderRow:(r:ScheduleItem)=>ReactNode}){
+ const ref=useRef<HTMLDivElement>(null);const [fit,setFit]=useState({size:SCHED_MAX,two:false});
+ const key=layout.map(x=>`${x.row.id}|${x.row.start}|${x.row.end}|${x.row.text}|${x.depth}`).join(',');
+ const [colA,colB]=splitGroups(layout);
+ useLayoutEffect(()=>{
+  const box=ref.current;if(!box)return;
+  const fits=()=>[box,...box.children].every(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1)&&[...box.querySelectorAll('.schedule-row')].every(el=>el.scrollWidth<=el.clientWidth+1);
+  const search=()=>{let x=SCHED_MAX;box.style.setProperty('--sched-size',`${x}cqw`);while(x>SCHED_MIN&&!fits()){x=Math.round((x-0.1)*10)/10;box.style.setProperty('--sched-size',`${x}cqw`);}return x;};
+  const run=()=>{
+   box.classList.remove('two');const one=search();let pick={size:one,two:false};
+   if(one<SCHED_ONE_OK&&colB.length){box.classList.add('two');const two=search();if(two>one)pick={size:two,two:true};}
+   box.classList.toggle('two',pick.two);box.style.setProperty('--sched-size',`${pick.size}cqw`);
+   setFit(f=>f.size===pick.size&&f.two===pick.two?f:pick);
+  };
+  run();const ro=new ResizeObserver(()=>run());ro.observe(box.parentElement??box);void document.fonts?.ready.then(run);
+  return()=>ro.disconnect();
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[key]);
+ return <div ref={ref} className={`schedule-list fit-sched ${fit.two?'two':''}`} style={{['--sched-size' as string]:`${fit.size}cqw`}}>
+  {/* 兩欄的分組固定渲染；一欄時欄容器以 display:contents 攤平，量測一欄／兩欄都不必重排 DOM */}
+  <div className="schedule-col">{colA.map(x=>renderRow(x.row))}</div>
+  <div className="schedule-col">{colB.map(x=>renderRow(x.row))}</div>
+ </div>;
+}
 export default function BoardScreen({board,timer,now,onEdit,previewTime,className,waitingList={status:'unlinked',seats:[]}}:{board:Board;timer:TimerState;now:number;onEdit?:()=>void;previewTime?:string;className:string;waitingList?:WaitingList}){
  const isExam=board.kind==='exam';const isBreak=board.kind==='break';
  const dateBase=board.exam?.date||taipeiDate(now);
@@ -51,14 +87,13 @@ export default function BoardScreen({board,timer,now,onEdit,previewTime,classNam
  const clock=taipeiClock(displayNow),seconds=remainingSeconds(timer,now);
  // 行程可重疊：開始時間落在前一段還沒結束時縮排；最內層亮起「現在」，外層顯示「進行中」
  const layout=scheduleLayout(board.schedule);const sortedSchedule=layout.map(x=>x.row);const depthOf=new Map(layout.map(x=>[x.row.id,x.depth]));
- const current=activeSchedule(sortedSchedule,clock.minutes);const activeIndex=sortedSchedule.findIndex(r=>r.id===current);const ongoing=ongoingSchedule(sortedSchedule,clock.minutes);
+ const current=activeSchedule(sortedSchedule,clock.minutes);const ongoing=ongoingSchedule(sortedSchedule,clock.minutes);
  const side=board.scheduleOn||timer.visible||isBreak;
  const pages=useMemo(()=>[board.tasks.map((t,i)=>({...t,number:i+1,part:0}))],[board.tasks]);
  // 全部任務同時顯示、不輪播翻頁；字級與一欄／兩欄由 useFitTaskSize 依畫面自動決定
  const fit=useFitTaskSize(board.tasks.length,[board.tasks,side,isBreak]);const twoCol=fit.twoCol;
  const taskStyle={...(twoCol?{gridTemplateRows:`repeat(${Math.ceil(board.tasks.length/2)},auto)`}:{}),['--task-size' as string]:`${fit.size}cqw`};const page=0;
  const safePage=Math.min(page,pages.length-1),visible=pages[safePage];
- const scheduleRows=sortedSchedule.length>4?sortedSchedule.slice(Math.max(0,Math.min(activeIndex<0?0:activeIndex-1,sortedSchedule.length-4)),Math.max(0,Math.min(activeIndex<0?0:activeIndex-1,sortedSchedule.length-4))+4):sortedSchedule;
  const date=new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',month:'long',day:'numeric',weekday:'long'}).format(new Date(displayNow));
  return <div className="board-frame"><div className={`board-screen theme-${board.theme} ${side?'has-side':''} ${board.scheduleOn?'with-schedule':''} ${isExam?'exam-screen':''}`}>
   <header className="screen-header"><div className="screen-heading"><div className="screen-kicker"><Sun aria-hidden="true"/>MuMu Class<span>{className}</span></div><h1>{board.title||'班級看板'}</h1><div className="screen-date">{date}{previewTime&&<span className="screen-trial">僅預覽</span>}</div></div><div className="big-clock" aria-label={`現在時間 ${clock.hour}:${clock.minute}:${clock.second}`}><div className="clock-label"><Clock3/>{previewTime?'預覽時間':'現在時間'}</div><div className="clock-digits">{clock.hour}<span className="colon">:</span>{clock.minute}<small>{clock.second}</small></div></div></header>
@@ -67,7 +102,7 @@ export default function BoardScreen({board,timer,now,onEdit,previewTime,classNam
     <div className="card-heading"><h2>{board.subtitle||'今日提醒'}</h2>{pages.length>1&&<span className="page-pill">{safePage+1} / {pages.length}</span>}</div><ol ref={fit.ref} className={`task-list fit ${twoCol?'two-col':''} ${fit.wrap==='any'?'':fit.wrap}`} style={taskStyle}>{visible.map(t=><li key={t.id}><span className="task-number">{String(t.number).padStart(2,'0')}{t.part>0&&<small>續</small>}</span><div><span className="task-text">{t.text||(onEdit?'請輸入任務內容':'')}</span>{t.emphasis&&<span className="task-emphasis">{t.emphasis}</span>}</div></li>)}</ol>{!board.tasks.length&&<div className="empty-tasks">今天想提醒大家什麼？</div>}{onEdit&&<span className="edit-hint">點一下，修改內容</span>}
    </section>
    {side&&<aside className={`screen-side ${timer.visible&&(board.scheduleOn||isBreak)?'both':''}`}>
-    {isBreak?<WaitingPanel data={waitingList}/>:board.scheduleOn&&<section className="schedule-card"><div className="card-heading"><h2>{board.name}行程</h2></div><div className="schedule-list">{scheduleRows.map(r=><div key={r.id} className={`schedule-row depth-${depthOf.get(r.id)??0} ${current===r.id?'current':ongoing.has(r.id)?'ongoing':''} ${clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?'past':''}`}><div className="schedule-time">{r.start}<span>－</span>{r.end}</div><div className="schedule-title">{r.text||'未命名行程'}{current===r.id?<span className="now-badge">現在</span>:ongoing.has(r.id)?<span className="ongoing-badge">進行中</span>:clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?<Check className="past-check"/>:null}</div></div>)}</div>{!board.schedule.length&&<p className="schedule-empty">加入行程時間<br/>讓現在的任務亮起</p>}</section>}
+    {isBreak?<WaitingPanel data={waitingList}/>:board.scheduleOn&&<section className="schedule-card"><div className="card-heading"><h2>{board.name}行程</h2></div><ScheduleList layout={layout} renderRow={r=><div key={r.id} className={`schedule-row depth-${depthOf.get(r.id)??0} ${current===r.id?'current':ongoing.has(r.id)?'ongoing':''} ${clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?'past':''}`}><div className="schedule-time">{r.start}<span>－</span>{r.end}</div><div className="schedule-title">{r.text||'未命名行程'}{current===r.id?<span className="now-badge">現在</span>:ongoing.has(r.id)?<span className="ongoing-badge">進行中</span>:clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?<Check className="past-check"/>:null}</div></div>}/>{!board.schedule.length&&<p className="schedule-empty">加入行程時間<br/>讓現在的任務亮起</p>}</section>}
     {timer.visible&&<section className={`timer-card ${seconds===0?'finished':''}`}><div className="timer-heading"><Timer/><span>{seconds===0?'時間到囉':timer.running?'倒數計時':'倒數已暫停'}</span></div><div className="timer-digits">{displayDuration(seconds)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,seconds/timer.duration*100)}%`}}/></div><div className="timer-caption">{seconds===0?'把手邊的事情收個尾。':timer.label}</div></section>}
    </aside>}
   </div>}
