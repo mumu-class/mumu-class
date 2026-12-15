@@ -1,14 +1,14 @@
 import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Bell,Clock3,Timer,Check,Sun,Users} from 'lucide-react';
-import {activeSchedule,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type ScheduleItem} from './logic/board';
+import {activeSchedule,autoCountdownStatus,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type ScheduleItem} from './logic/board';
 import ExamScreen from './ExamScreen';
 export type WaitingList = {status:'unlinked'|'loading'|'ready'|'none'|'error';seats:number[]};
 /**
  * 任務字級自動填滿：從最大字級開始，逐步縮小到整份清單剛好放得下（不捲動、不翻頁）。
- * 老師要求任務字至少跟大標題（早修提醒，3.8cqw）一樣大、最好更大；補充說明（重點標籤、序號）與主字等比例（0.5 倍）。
+ * 老師要求任務字至少跟大標題（早修提醒，3.8cqw）一樣大、最好更大，但版面要舒服、不要過度滿版：最大 4.6cqw（約標題 1.2 倍），四周留白；補充說明（重點標籤、序號）與主字等比例（0.5 倍）。
  * 項目太多或字太長、標題字級放不下時才會再縮小，最小 1.6cqw。
  */
-const TASK_MAX=5.6,TASK_MIN=1.6,KEEP_MIN=2.6;
+const TASK_MAX=4.6,TASK_MIN=1.6,KEEP_MIN=2.6;
 type Wrap='nowrap'|'keep'|'any';
 /** 3 項以內固定一欄（兩欄會把短句拆成好幾行）；4 項以上一欄、兩欄都試，選字比較大的，平手用兩欄 */
 function useFitTaskSize(count:number,deps:unknown[]){
@@ -47,7 +47,7 @@ function WaitingPanel({data}:{data:WaitingList}){
  * 時間行程全部顯示（不再只顯示 4 段）。字級自動填滿：先試一欄，放不下或字太小就分左右兩欄；
  * 分欄時以「最外層行程＋縮排在它裡面的行程」為一組，同一組不會被拆到兩欄。
  */
-const SCHED_MAX=2.9,SCHED_MIN=1.5,SCHED_ONE_OK=2.4;
+const SCHED_MAX=2.6,SCHED_MIN=1.5,SCHED_ONE_OK=2.4;
 function splitGroups(layout:{row:ScheduleItem;depth:number}[]){
  const groups:{row:ScheduleItem;depth:number}[][]=[];
  for(const x of layout){if(x.depth===0||!groups.length)groups.push([x]);else groups[groups.length-1].push(x);}
@@ -88,22 +88,29 @@ export default function BoardScreen({board,timer,now,onEdit,previewTime,classNam
  // 行程可重疊：開始時間落在前一段還沒結束時縮排；最內層亮起「現在」，外層顯示「進行中」
  const layout=scheduleLayout(board.schedule);const sortedSchedule=layout.map(x=>x.row);const depthOf=new Map(layout.map(x=>[x.row.id,x.depth]));
  const current=activeSchedule(sortedSchedule,clock.minutes);const ongoing=ongoingSchedule(sortedSchedule,clock.minutes);
- const side=board.scheduleOn||timer.visible||isBreak;
+ // 倒數框：午間等看板的自動倒數優先；否則顯示老師手動的倒數計時（早修、打掃、點心預設常駐，其他看板在老師開啟時出現）
+ const auto=autoCountdownStatus(board.autoCountdown,board.schedule,displayNow);const showAuto=!isExam&&auto.phase!=='hidden';
+ const showTimer=!isExam&&!showAuto&&(timer.visible||!!board.timerBox);
+ const hasPanel=board.scheduleOn||isBreak;
+ const side=hasPanel||showTimer||showAuto;
+ // 沒有行程、只有倒數時，倒數放在最右邊的窄直框，任務區保留大部分寬度
+ const narrow=side&&!hasPanel;
  const pages=useMemo(()=>[board.tasks.map((t,i)=>({...t,number:i+1,part:0}))],[board.tasks]);
  // 全部任務同時顯示、不輪播翻頁；字級與一欄／兩欄由 useFitTaskSize 依畫面自動決定
  const fit=useFitTaskSize(board.tasks.length,[board.tasks,side,isBreak]);const twoCol=fit.twoCol;
  const taskStyle={...(twoCol?{gridTemplateRows:`repeat(${Math.ceil(board.tasks.length/2)},auto)`}:{}),['--task-size' as string]:`${fit.size}cqw`};const page=0;
  const safePage=Math.min(page,pages.length-1),visible=pages[safePage];
  const date=new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',month:'long',day:'numeric',weekday:'long'}).format(new Date(displayNow));
- return <div className="board-frame"><div className={`board-screen theme-${board.theme} ${side?'has-side':''} ${board.scheduleOn?'with-schedule':''} ${isExam?'exam-screen':''}`}>
+ return <div className="board-frame"><div className={`board-screen theme-${board.theme} ${side?'has-side':''} ${narrow?'narrow-side':''} ${board.scheduleOn?'with-schedule':''} ${isExam?'exam-screen':''}`}>
   <header className="screen-header"><div className="screen-heading"><div className="screen-kicker"><Sun aria-hidden="true"/>MuMu Class<span>{className}</span></div><h1>{board.title||'班級看板'}</h1><div className="screen-date">{date}{previewTime&&<span className="screen-trial">僅預覽</span>}</div></div><div className="big-clock" aria-label={`現在時間 ${clock.hour}:${clock.minute}:${clock.second}`}><div className="clock-label"><Clock3/>{previewTime?'預覽時間':'現在時間'}</div><div className="clock-digits">{clock.hour}<span className="colon">:</span>{clock.minute}<small>{clock.second}</small></div></div></header>
   {isExam&&board.exam?<ExamScreen exam={previewTime?{...board.exam,date:dateBase}:board.exam} now={displayNow} onEdit={onEdit}/>:<div className="screen-body">
    <section className={`task-card ${onEdit?'editable':''}`} onClick={onEdit} tabIndex={onEdit?0:undefined} role={onEdit?'button':undefined} onKeyDown={onEdit?e=>{if(e.key==='Enter')onEdit();}:undefined} aria-label={onEdit?'編輯看板內容':undefined}>
     <div className="card-heading"><h2>{board.subtitle||'今日提醒'}</h2>{pages.length>1&&<span className="page-pill">{safePage+1} / {pages.length}</span>}</div><ol ref={fit.ref} className={`task-list fit ${twoCol?'two-col':''} ${fit.wrap==='any'?'':fit.wrap}`} style={taskStyle}>{visible.map(t=><li key={t.id}><span className="task-number">{String(t.number).padStart(2,'0')}{t.part>0&&<small>續</small>}</span><div><span className="task-text">{t.text||(onEdit?'請輸入任務內容':'')}</span>{t.emphasis&&<span className="task-emphasis">{t.emphasis}</span>}</div></li>)}</ol>{!board.tasks.length&&<div className="empty-tasks">今天想提醒大家什麼？</div>}{onEdit&&<span className="edit-hint">點一下，修改內容</span>}
    </section>
-   {side&&<aside className={`screen-side ${timer.visible&&(board.scheduleOn||isBreak)?'both':''}`}>
+   {side&&<aside className={`screen-side ${hasPanel&&(showTimer||showAuto)?'both':''}`}>
     {isBreak?<WaitingPanel data={waitingList}/>:board.scheduleOn&&<section className="schedule-card"><div className="card-heading"><h2>{board.name}行程</h2></div><ScheduleList layout={layout} renderRow={r=><div key={r.id} className={`schedule-row depth-${depthOf.get(r.id)??0} ${current===r.id?'current':ongoing.has(r.id)?'ongoing':''} ${clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?'past':''}`}><div className="schedule-time">{r.start}<span>－</span>{r.end}</div><div className="schedule-title">{r.text||'未命名行程'}{current===r.id?<span className="now-badge">現在</span>:ongoing.has(r.id)?<span className="ongoing-badge">進行中</span>:clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?<Check className="past-check"/>:null}</div></div>}/>{!board.schedule.length&&<p className="schedule-empty">加入行程時間<br/>讓現在的任務亮起</p>}</section>}
-    {timer.visible&&<section className={`timer-card ${seconds===0?'finished':''}`}><div className="timer-heading"><Timer/><span>{seconds===0?'時間到囉':timer.running?'倒數計時':'倒數已暫停'}</span></div><div className="timer-digits">{displayDuration(seconds)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,seconds/timer.duration*100)}%`}}/></div><div className="timer-caption">{seconds===0?'把手邊的事情收個尾。':timer.label}</div></section>}
+    {showAuto&&board.autoCountdown&&<section className={`timer-card auto-countdown ${auto.phase==='done'?'finished glow':''}`} aria-label={`自動倒數到 ${board.autoCountdown.target}`}><div className="timer-heading"><Timer/><span>{auto.phase==='done'?'時間到囉':`倒數到 ${board.autoCountdown.target}`}</span></div><div className="timer-digits">{displayDuration(auto.remaining)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,auto.remaining/auto.total*100)}%`}}/></div><div className="timer-caption">{board.autoCountdown.label||(auto.phase==='done'?'把手邊的事情收個尾。':'')}</div></section>}
+    {showTimer&&<section className={`timer-card ${seconds===0?'finished glow':''}`}><div className="timer-heading"><Timer/><span>{seconds===0?'時間到囉':timer.running?'倒數計時':!timer.endAt&&seconds===timer.duration?'準備倒數':'倒數已暫停'}</span></div><div className="timer-digits">{displayDuration(seconds)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,seconds/timer.duration*100)}%`}}/></div><div className="timer-caption">{seconds===0?'把手邊的事情收個尾。':timer.label}</div></section>}
    </aside>}
   </div>}
   {board.note&&<footer className="screen-note"><Bell/><span>{board.note}</span></footer>}
