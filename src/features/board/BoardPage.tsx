@@ -7,7 +7,7 @@ import {Sun,Coffee,Brush,Cookie,ClipboardList,Plus,Check,Cloud,CloudOff,Monitor,
 import BoardScreen from './BoardScreen';
 import ExamEditor from './ExamEditor';
 import {useBoard} from './api';
-import {uid,displayDuration,remainingSeconds,scheduleError,CORE_MODES,MODE_NAMES,type Board,type BoardState} from './logic/board';
+import {uid,displayDuration,remainingSeconds,scheduleError,scheduleLayout,activeSchedule,minutes as toMinutes,CORE_MODES,MODE_NAMES,type Board,type BoardState} from './logic/board';
 /** 班級看板：老師工作區 /board，投影頁 /board/screen（不顯示編輯工具）。整頁包在 .mumu-board 內，樣式不影響其他頁面 */
 export function BoardPage({readonly=false}:{readonly?:boolean}){
   return <div className="mumu-board"><Workspace readonly={readonly}/></div>;
@@ -64,7 +64,7 @@ function Workspace({readonly}:{readonly:boolean}){
   const primary=CORE_MODES.map(mode=>state.boards.find(b=>b.kind===mode)).filter((b):b is Board=>!!b);
   const extras=state.boards.filter(b=>!primary.some(p=>p.id===b.id));
   const icons={morning:Sun,break:BookOpen,noon:Coffee,cleaning:Brush,snack:Cookie,exam:ClipboardList,custom:BookOpen};
-  const timingError=scheduleError(board.schedule);
+  const timingError=scheduleError(board.schedule,true);
   const statusIcon=error?<CloudOff/>:status==='已同步'?<Check/>:<Cloud/>;
   const openSeparate=()=>{window.open('/board/screen','mumu-projection');};
   return <div className={`app-shell ${projection?'is-projecting':''}`}>
@@ -95,11 +95,17 @@ function Workspace({readonly}:{readonly:boolean}){
         <div className="board-management"><button className="text-button" disabled={state.boards.length>=30} onClick={()=>addBoard(true)}><Copy/>複製這個看板</button><button className="text-button danger" disabled={board.kind!=='custom'} onClick={removeBoard}><Trash2/>刪除看板</button></div>
       </>:<>
         <div className="toggle-row"><div><h3>顯示時間行程</h3><p>依你設定的時間，目前進行的行程會自動亮起。</p></div><button role="switch" aria-checked={board.scheduleOn} aria-label="顯示時間行程" className={`switch ${board.scheduleOn?'on':''}`} onClick={()=>editBoard(b=>{b.scheduleOn=!b.scheduleOn;})}><span/></button></div>
-        <p className="field-help">每個看板都可以設定自己的時間行程，請改成班上的實際作息。採臺灣時間；到結束時間就停止反白，空檔不會亮起。</p>
+        <p className="field-help">每個看板都可以設定自己的時間行程，請改成班上的實際作息。採臺灣時間；到結束時間就停止反白，空檔不會亮起。時間可以重疊（例如午餐時間內的社團加餐），重疊的行程會往右縮排，亮起最內層那一段。</p>
         <div className="schedule-edit-list">{board.schedule.map((row,index)=><div className="schedule-edit-row" key={row.id}><div className="schedule-edit-top"><input aria-label={`行程 ${index+1} 名稱`} value={row.text} maxLength={40} placeholder="行程名稱" onChange={e=>editBoard(b=>{b.schedule[index].text=e.target.value;})}/><button className="icon-button delete" aria-label={`刪除行程 ${index+1}`} onClick={()=>editBoard(b=>{b.schedule.splice(index,1);})}><X/></button></div><div className="schedule-times"><label>開始<input type="time" aria-label={`行程 ${index+1} 開始時間`} value={row.start} onChange={e=>editBoard(b=>{b.schedule[index].start=e.target.value;})}/></label><span>至</span><label>結束<input type="time" aria-label={`行程 ${index+1} 結束時間`} value={row.end} onChange={e=>editBoard(b=>{b.schedule[index].end=e.target.value;})}/></label></div></div>)}</div>
         {timingError&&<p className="validation-error" role="alert">{timingError}</p>}
         <button className="add-row" disabled={board.schedule.length>=8} onClick={()=>editBoard(b=>{const last=[...b.schedule].sort((a,b)=>a.end.localeCompare(b.end)).at(-1)?.end||'12:00';const minute=Number(last.slice(0,2))*60+Number(last.slice(3));if(minute>=1425){setMessage('今天剩餘時間不足，請先調整最後一個行程。');return;}const end=minute+15;b.schedule.push({id:uid(),start:last,end:`${String(Math.floor(end/60)).padStart(2,'0')}:${String(end%60).padStart(2,'0')}`,text:'新行程'});})}><Plus/>新增一段行程</button>
-        <div className="time-preview-box"><h3>試看自動反白</h3><p>只影響老師的預覽，投影仍依現在時間顯示。</p><div><input type="time" aria-label="試看反白時間" value={previewTime} onChange={e=>setPreviewTime(e.target.value)}/><button className="button" onClick={()=>setPreviewTime('')}>恢復即時</button></div></div>
+        <div className="time-preview-box"><h3>試看自動反白</h3><p>輸入一個時間，下面會列出那時候亮起的行程。只影響老師這邊的預覽，投影仍依現在時間顯示。</p><div><input type="time" aria-label="試看反白時間" value={previewTime} onChange={e=>setPreviewTime(e.target.value)}/><button className="button" disabled={!previewTime} onClick={()=>setPreviewTime('')}>恢復即時</button></div>
+          {/* 編輯面板會蓋住上方的看板預覽，所以在面板內直接列出試看結果 */}
+          {previewTime&&/^\d{2}:\d{2}$/.test(previewTime)&&(()=>{const m=toMinutes(previewTime);const cur=activeSchedule(board.schedule,m);return <>
+            <ul className="preview-rows" aria-label={`${previewTime} 的行程狀態`}>{scheduleLayout(board.schedule).map(({row,depth})=>{const on=row.id!==cur&&toMinutes(row.start)<=m&&m<toMinutes(row.end);const past=m>=toMinutes(row.end);return <li key={row.id} className={`depth-${depth} ${row.id===cur?'current':on?'ongoing':past?'past':''}`}><span>{row.start}–{row.end}</span><strong>{row.text||'未命名行程'}</strong>{row.id===cur?<b>現在</b>:on?<b>進行中</b>:past?<i>已結束</i>:null}</li>;})}</ul>
+            <p className="preview-note">{cur?`${previewTime} 時亮起「${board.schedule.find(r=>r.id===cur)?.text||'未命名行程'}」。`:`${previewTime} 沒有行程亮起（空檔）。`}關閉編輯面板，上方的看板預覽也會顯示這個時間的樣子。</p>
+          </>;})()}
+        </div>
       </>}
     </div><footer className="drawer-footer"><span className={`sync-status ${error?'offline':''}`}>{statusIcon}{status}</span><button className="primary" onClick={()=>setEditor(false)}><Check/>完成編輯</button></footer></aside></>}
     {message&&<div className="toast" role="status">{message}</div>}
