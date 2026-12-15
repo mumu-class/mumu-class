@@ -14,5 +14,7 @@ export function useRetentionList(classId: string): WaitingList {
   if (open.error) return { status: "error", seats: [] };
   if (open.isLoading || !open.data) return { status: "loading", seats: [] };
   const tasks = open.data.map((t) => withLiveNames(t, allStudents));
+  // 沒有進行中的任務時不能說「全員完成」（PRD：避免與全員完成混淆）
+  if (tasks.length === 0) return { status: "none", seats: [] };
   return { status: "ready", seats: missingByStudent(tasks).map((r) => r.student_no) };
 }

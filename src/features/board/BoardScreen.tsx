@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from 'react';
 import {Bell,Clock3,Timer,Check,Sun,Users} from 'lucide-react';
 import {activeSchedule,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type Task} from './logic/board';
 import ExamScreen from './ExamScreen';
-export type WaitingList = {status:'unlinked'|'loading'|'ready'|'error';seats:number[]};
+export type WaitingList = {status:'unlinked'|'loading'|'ready'|'none'|'error';seats:number[]};
 function taskPages(tasks:Task[],side:boolean){
  const columns=side?12:24,budget=5;const entries: (Task&{number:number;part:number})[]=[];
  tasks.forEach((task,index)=>{const chars=Array.from(task.text);const size=columns*3;const chunks=chars.length?Array.from({length:Math.ceil(chars.length/size)},(_,i)=>chars.slice(i*size,(i+1)*size).join('')):[''];chunks.forEach((text,part)=>entries.push({...task,id:`${task.id}-${part}`,text,emphasis:part===chunks.length-1?task.emphasis:'',number:index+1,part}));});
@@ -12,7 +12,7 @@ function taskPages(tasks:Task[],side:boolean){
  return pages;
 }
 function WaitingPanel({data}:{data:WaitingList}){
- return <section className="waiting-card"><div className="card-heading"><h2><Users/>留班名單</h2></div><p className="waiting-description">一般任務尚未全部打卡</p>{data.status==='ready'?data.seats.length?<div className="seat-grid">{[...new Set(data.seats)].sort((a,b)=>a-b).map(n=><span key={n}>{String(n).padStart(2,'0')}</span>)}</div>:<div className="waiting-empty">全員完成</div>:<div className="waiting-unlinked"><Users/><strong>{data.status==='unlinked'?'尚未連結打卡牆':data.status==='loading'?'正在讀取名單':'暫時無法讀取名單'}</strong><span>{data.status==='unlinked'?'連結完成後，自動顯示座號':'請稍後再確認'}</span></div>}<p className="waiting-rule">不含午間打卡</p></section>;
+ return <section className="waiting-card"><div className="card-heading"><h2><Users/>留班名單</h2></div><p className="waiting-description">一般任務尚未全部打卡</p>{data.status==='ready'?data.seats.length?<div className="seat-grid">{[...new Set(data.seats)].sort((a,b)=>a-b).map(n=><span key={n}>{String(n).padStart(2,'0')}</span>)}</div>:<div className="waiting-empty">全員完成</div>:<div className="waiting-unlinked"><Users/><strong>{data.status==='unlinked'?'尚未連結打卡牆':data.status==='loading'?'正在讀取名單':data.status==='none'?'目前沒有一般任務':'暫時無法讀取名單'}</strong><span>{data.status==='unlinked'?'連結完成後，自動顯示座號':data.status==='none'?'任務打卡新增任務後，會自動列出座號':'請稍後再確認'}</span></div>}<p className="waiting-rule">不含午間打卡</p></section>;
 }
 export default function BoardScreen({board,timer,now,onEdit,previewTime,className,waitingList={status:'unlinked',seats:[]}}:{board:Board;timer:TimerState;now:number;onEdit?:()=>void;previewTime?:string;className:string;waitingList?:WaitingList}){
  const isExam=board.kind==='exam';const isBreak=board.kind==='break';
