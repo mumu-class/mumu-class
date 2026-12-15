@@ -5,7 +5,10 @@ export const CORE_MODES = ['morning','break','noon','cleaning','snack','exam'] a
 export type BoardKind = typeof CORE_MODES[number] | 'custom';
 export const MODE_NAMES: Record<BoardKind,string> = {morning:'早修',break:'課間',noon:'午間',cleaning:'打掃',snack:'點心',exam:'期考',custom:'自訂'};
 export type ExamSubject = ScheduleItem & { expected: number; actual: number | null };
-export type ExamConfig = { date: string; subjects: ExamSubject[] };
+/** 期考：第一天沿用 date／subjects（舊資料不用轉換），第二天起放在 moreDays；看板依今天日期自動顯示當天考程 */
+export type ExamDay = { id: string; date: string; subjects: ExamSubject[] };
+export type ExamConfig = { date: string; subjects: ExamSubject[]; moreDays?: ExamDay[] };
+export const MAX_EXAM_DAYS = 5;
 export type Board = { id: string; kind: BoardKind; name: string; title: string; subtitle: string; tasks: Task[]; note: string; scheduleOn: boolean; schedule: ScheduleItem[]; theme: 'blue' | 'sage' | 'rose'; exam?: ExamConfig;
   /** 顯示倒數計時框（老師手動設定、按開始）；沒有行程時放在最右邊的窄直框 */ timerBox?: boolean;
   /** 自動倒數：從 from（空白＝第一段行程開始）倒數到 target，時間到亮燈、無聲 */ autoCountdown?: AutoCountdown };
@@ -105,11 +108,18 @@ export function examSession(exam:ExamConfig,now:number){
 const bounded=(s:unknown,max:number)=>typeof s==='string'&&s.length<=max;
 const validDate=(s:string)=>s===''||/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00+08:00'))&&taipeiDate(Date.parse(s+'T12:00:00+08:00'))===s;
 const validRows=(rows:unknown,max:number,allowOverlap=false)=>Array.isArray(rows)&&rows.length<=max&&new Set(rows.map(r=>r?.id)).size===rows.length&&rows.every(r=>r&&bounded(r.id,64)&&bounded(r.text,40)&&isTime(r.start)&&isTime(r.end))&&!scheduleError(rows as ScheduleItem[],allowOverlap);
+const validExamDay=(d:{date:string;subjects:ExamSubject[]})=>bounded(d.date,10)&&validDate(d.date)&&validRows(d.subjects,6)&&d.subjects.every(r=>Number.isInteger(r.expected)&&r.expected>=0&&r.expected<=99&&(r.actual===null||Number.isInteger(r.actual)&&r.actual>=0&&r.actual<=r.expected));
+function validExam(e:ExamConfig){
+ if(!validExamDay(e))return false;
+ if(e.moreDays===undefined)return true;
+ if(!Array.isArray(e.moreDays)||e.moreDays.length>MAX_EXAM_DAYS-1||!e.moreDays.every(d=>d&&bounded(d.id,64)&&validExamDay(d)))return false;
+ const dates=examDays(e).map(d=>d.date).filter(Boolean);return new Set(dates).size===dates.length;
+}
 export function validState(value:unknown):value is BoardState {
  if(!value||typeof value!=='object')return false;const v=value as BoardState;
  if(v.schemaVersion!==2||!Array.isArray(v.boards)||!v.boards.length||v.boards.length>30||!v.boards.some(b=>b?.id===v.activeId))return false;
  if(new Set(v.boards.map(b=>b?.id)).size!==v.boards.length)return false;
- if(!v.boards.every(b=>b&&bounded(b.id,64)&&[...CORE_MODES,'custom'].includes(b.kind)&&bounded(b.name,12)&&bounded(b.title,40)&&bounded(b.subtitle,20)&&bounded(b.note,100)&&['blue','sage','rose'].includes(b.theme)&&typeof b.scheduleOn==='boolean'&&Array.isArray(b.tasks)&&b.tasks.length<=30&&b.tasks.every(t=>t&&bounded(t.id,64)&&bounded(t.text,100)&&bounded(t.emphasis,30))&&validRows(b.schedule,8,true)&&(!b.exam||(bounded(b.exam.date,10)&&validDate(b.exam.date)&&validRows(b.exam.subjects,6)&&b.exam.subjects.every(r=>Number.isInteger(r.expected)&&r.expected>=0&&r.expected<=99&&(r.actual===null||Number.isInteger(r.actual)&&r.actual>=0&&r.actual<=r.expected))))&&(b.kind!=='exam'||!!b.exam)))return false;
+ if(!v.boards.every(b=>b&&bounded(b.id,64)&&[...CORE_MODES,'custom'].includes(b.kind)&&bounded(b.name,12)&&bounded(b.title,40)&&bounded(b.subtitle,20)&&bounded(b.note,100)&&['blue','sage','rose'].includes(b.theme)&&typeof b.scheduleOn==='boolean'&&Array.isArray(b.tasks)&&b.tasks.length<=30&&b.tasks.every(t=>t&&bounded(t.id,64)&&bounded(t.text,100)&&bounded(t.emphasis,30))&&validRows(b.schedule,8,true)&&(!b.exam||validExam(b.exam))&&(b.kind!=='exam'||!!b.exam)))return false;
  const validAuto=(a:unknown)=>{if(a===undefined)return true;const x=a as AutoCountdown;return !!x&&typeof x.on==='boolean'&&isTime(x.target)&&(x.from===''||isTime(x.from)&&minutes(x.from)<minutes(x.target))&&bounded(x.label,20);};
  if(!v.boards.every(b=>(b.timerBox===undefined||typeof b.timerBox==='boolean')&&validAuto(b.autoCountdown)))return false;
  const t=v.timer;return !!t&&typeof t.visible==='boolean'&&typeof t.running==='boolean'&&typeof t.sound==='boolean'&&bounded(t.label,40)&&Number.isInteger(t.duration)&&t.duration>=1&&t.duration<=10800&&Number.isInteger(t.remaining)&&t.remaining>=0&&t.remaining<=10800&&(t.endAt===null||Number.isFinite(t.endAt))&&(!t.running||t.endAt!==null);
@@ -118,7 +128,7 @@ export function validState(value:unknown):value is BoardState {
 /** 依班級名單帶入應到人數：每科應到改成 n；已填的實到若超過 n（名單變少）就清空，請老師重新點名 */
 export function fillExpected(exam: ExamConfig, n: number): void {
   const count = Math.max(0, Math.min(99, Math.floor(n)));
-  for (const s of exam.subjects) {
+  for (const s of examDays(exam).flatMap((d) => d.subjects)) {
     s.expected = count;
     if (s.actual !== null && s.actual > count) s.actual = null;
   }
@@ -126,19 +136,42 @@ export function fillExpected(exam: ExamConfig, n: number): void {
 
 /**
  * 自動倒數的狀態（臺灣時間）：
- * - 開始顯示前、時間到 10 分鐘後：hidden（不顯示）
+ * - 開始時間前、時間到 10 分鐘後：idle（倒數框固定顯示完整時間，等開始時間自動倒數）
  * - 開始顯示～目標時間：running，remaining 為剩餘秒數
  * - 目標時間起 10 分鐘內：done（亮燈，無聲）
  * 開始顯示時間沒填時，用第一段行程的開始時間；沒有行程就從目標前 30 分鐘開始。
  */
 export const AUTO_DONE_SECONDS=600;
-export function autoCountdownStatus(a:AutoCountdown|undefined,schedule:ScheduleItem[],now:number):{phase:'hidden'|'running'|'done';remaining:number;total:number}{
- if(!a?.on||!isTime(a.target))return {phase:'hidden',remaining:0,total:0};
+export function autoCountdownStatus(a:AutoCountdown|undefined,schedule:ScheduleItem[],now:number):{phase:'hidden'|'idle'|'running'|'done';remaining:number;total:number;fromLabel:string}{
+ if(!a?.on||!isTime(a.target))return {phase:'hidden',remaining:0,total:0,fromLabel:''};
  const c=taipeiClock(now);const sec=c.minutes*60+Number(c.second);const target=minutes(a.target)*60;
  const firstStart=[...schedule].filter(r=>isTime(r.start)).map(r=>minutes(r.start)*60).filter(x=>x<target).sort((x,y)=>x-y)[0];
  const from=a.from&&isTime(a.from)?minutes(a.from)*60:firstStart??target-1800;
- const total=Math.max(1,target-from);
- if(sec<from||sec>=target+AUTO_DONE_SECONDS)return {phase:'hidden',remaining:0,total};
- if(sec<target)return {phase:'running',remaining:target-sec,total};
- return {phase:'done',remaining:0,total};
+ const total=Math.max(1,target-from);const fromLabel=`${String(Math.floor(from/3600)).padStart(2,'0')}:${String(Math.floor(from/60)%60).padStart(2,'0')}`;
+ // 平時固定顯示（idle：顯示完整倒數時間），到開始時間才自動倒數
+ if(sec<from||sec>=target+AUTO_DONE_SECONDS)return {phase:'idle',remaining:total,total,fromLabel};
+ if(sec<target)return {phase:'running',remaining:target-sec,total,fromLabel};
+ return {phase:'done',remaining:0,total,fromLabel};
+}
+
+/** 所有考試日（第一天＋moreDays），順序同編輯畫面 */
+export function examDays(exam:ExamConfig):ExamDay[]{
+ return [{id:'day-1',date:exam.date,subjects:exam.subjects},...(exam.moreDays??[])];
+}
+/**
+ * 看板要顯示哪一天：指定 dayId（老師試看）就用那天；否則今天有考試就用今天；
+ * 沒有的話用接下來最近的考試日；都過了就顯示最後一天；日期都沒填就顯示第一天。
+ */
+export function examForNow(exam:ExamConfig,now:number,dayId?:string):{date:string;subjects:ExamSubject[]}{
+ const days=examDays(exam);const pick=(d:ExamDay)=>({date:d.date,subjects:d.subjects});
+ const chosen=dayId?days.find(d=>d.id===dayId):undefined;if(chosen)return pick(chosen);
+ const today=taipeiDate(now);const dated=days.filter(d=>d.date).sort((a,b)=>a.date.localeCompare(b.date));
+ return pick(dated.find(d=>d.date===today)??dated.find(d=>d.date>today)??dated.at(-1)??days[0]);
+}
+/** 新增一天：複製前一天的考科與時間（人數保留應到、實到清空），日期預設為前一天的下一個上學日（週一～週五） */
+export function addExamDay(exam:ExamConfig):void{
+ const days=examDays(exam);if(days.length>=MAX_EXAM_DAYS)return;
+ const last=days[days.length-1];let date='';
+ if(last.date){const d=new Date(`${last.date}T12:00:00+08:00`);do{d.setUTCDate(d.getUTCDate()+1);}while([0,6].includes(d.getUTCDay()));date=taipeiDate(d.getTime());}
+ (exam.moreDays??=[]).push({id:uid(),date,subjects:last.subjects.map(s=>({...s,id:uid(),actual:null}))});
 }

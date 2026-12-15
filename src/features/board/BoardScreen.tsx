@@ -1,6 +1,6 @@
 import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Bell,Clock3,Timer,Check,Sun,Users} from 'lucide-react';
-import {activeSchedule,autoCountdownStatus,DEFAULT_TIMER_SECONDS,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type ScheduleItem} from './logic/board';
+import {activeSchedule,autoCountdownStatus,examForNow,DEFAULT_TIMER_SECONDS,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type ScheduleItem} from './logic/board';
 import ExamScreen from './ExamScreen';
 export type WaitingList = {status:'unlinked'|'loading'|'ready'|'none'|'error';seats:number[]};
 /**
@@ -79,16 +79,16 @@ function ScheduleList({layout,renderRow}:{layout:{row:ScheduleItem;depth:number}
   <div className="schedule-col">{colB.map(x=>renderRow(x.row))}</div>
  </div>;
 }
-export default function BoardScreen({board,timer,now,onEdit,previewTime,className,waitingList={status:'unlinked',seats:[]}}:{board:Board;timer:TimerState;now:number;onEdit?:()=>void;previewTime?:string;className:string;waitingList?:WaitingList}){
+export default function BoardScreen({board,timer,now,onEdit,previewTime,previewDay,className,waitingList={status:'unlinked',seats:[]}}:{board:Board;timer:TimerState;now:number;onEdit?:()=>void;previewTime?:string;previewDay?:string;className:string;waitingList?:WaitingList}){
  const isExam=board.kind==='exam';const isBreak=board.kind==='break';
- const dateBase=board.exam?.date||taipeiDate(now);
+ const dateBase=taipeiDate(now);
  const trialNow=previewTime?Date.parse(`${isExam?dateBase:taipeiDate(now)}T${previewTime}:00+08:00`):now;
  const displayNow=Number.isFinite(trialNow)?trialNow:now;
  const clock=taipeiClock(displayNow),seconds=remainingSeconds(timer,now);
  // 行程可重疊：開始時間落在前一段還沒結束時縮排；最內層亮起「現在」，外層顯示「進行中」
  const layout=scheduleLayout(board.schedule);const sortedSchedule=layout.map(x=>x.row);const depthOf=new Map(layout.map(x=>[x.row.id,x.depth]));
  const current=activeSchedule(sortedSchedule,clock.minutes);const ongoing=ongoingSchedule(sortedSchedule,clock.minutes);
- // 倒數框：午間等看板的自動倒數優先；否則顯示老師手動的倒數計時（早修、打掃、點心預設常駐，其他看板在老師開啟時出現）
+ // 倒數框：午間等看板的自動倒數優先（平時固定顯示，到開始時間自動倒數）；否則顯示老師手動的倒數計時（早修、打掃、點心預設常駐，其他看板在老師開啟時出現）
  const auto=autoCountdownStatus(board.autoCountdown,board.schedule,displayNow);const showAuto=!isExam&&auto.phase!=='hidden';
  const showTimer=!isExam&&!showAuto&&(timer.visible||!!board.timerBox);
  const hasPanel=board.scheduleOn||isBreak;
@@ -103,13 +103,13 @@ export default function BoardScreen({board,timer,now,onEdit,previewTime,classNam
  const date=new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',month:'long',day:'numeric',weekday:'long'}).format(new Date(displayNow));
  return <div className="board-frame"><div className={`board-screen theme-${board.theme} ${side?'has-side':''} ${narrow?'narrow-side':''} ${board.scheduleOn?'with-schedule':''} ${isExam?'exam-screen':''}`}>
   <header className="screen-header"><div className="screen-heading"><div className="screen-kicker"><Sun aria-hidden="true"/>MuMu Class<span>{className}</span></div><h1>{board.title||'班級看板'}</h1><div className="screen-date">{date}{previewTime&&<span className="screen-trial">僅預覽</span>}</div></div><div className="big-clock" aria-label={`現在時間 ${clock.hour}:${clock.minute}:${clock.second}`}><div className="clock-label"><Clock3/>{previewTime?'預覽時間':'現在時間'}</div><div className="clock-digits">{clock.hour}<span className="colon">:</span>{clock.minute}<small>{clock.second}</small></div></div></header>
-  {isExam&&board.exam?<ExamScreen exam={previewTime?{...board.exam,date:dateBase}:board.exam} now={displayNow} onEdit={onEdit}/>:<div className="screen-body">
+  {isExam&&board.exam?<ExamScreen exam={(()=>{const day=examForNow(board.exam,displayNow,previewTime?previewDay:undefined);return previewTime?{...day,date:dateBase}:day;})()} now={displayNow} onEdit={onEdit}/>:<div className="screen-body">
    <section className={`task-card ${onEdit?'editable':''}`} onClick={onEdit} tabIndex={onEdit?0:undefined} role={onEdit?'button':undefined} onKeyDown={onEdit?e=>{if(e.key==='Enter')onEdit();}:undefined} aria-label={onEdit?'編輯看板內容':undefined}>
     <div className="card-heading"><h2>{board.subtitle||'今日提醒'}</h2>{pages.length>1&&<span className="page-pill">{safePage+1} / {pages.length}</span>}</div><ol ref={fit.ref} className={`task-list fit ${twoCol?'two-col':''} ${fit.wrap==='any'?'':fit.wrap}`} style={taskStyle}>{visible.map(t=><li key={t.id}><span className="task-number">{String(t.number).padStart(2,'0')}{t.part>0&&<small>續</small>}</span><div><span className="task-text">{t.text||(onEdit?'請輸入任務內容':'')}</span>{t.emphasis&&<span className="task-emphasis">{t.emphasis}</span>}</div></li>)}</ol>{!board.tasks.length&&<div className="empty-tasks">今天想提醒大家什麼？</div>}{onEdit&&<span className="edit-hint">點一下，修改內容</span>}
    </section>
    {side&&<aside className={`screen-side ${hasPanel&&(showTimer||showAuto)?'both':''}`}>
     {isBreak?<WaitingPanel data={waitingList}/>:board.scheduleOn&&<section className="schedule-card"><div className="card-heading"><h2>{board.name}行程</h2></div><ScheduleList layout={layout} renderRow={r=><div key={r.id} className={`schedule-row depth-${depthOf.get(r.id)??0} ${current===r.id?'current':ongoing.has(r.id)?'ongoing':''} ${clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?'past':''}`}><div className="schedule-time">{r.start}<span>－</span>{r.end}</div><div className="schedule-title">{r.text||'未命名行程'}{current===r.id?<span className="now-badge">現在</span>:ongoing.has(r.id)?<span className="ongoing-badge">進行中</span>:clock.minutes>=Number(r.end.slice(0,2))*60+Number(r.end.slice(3))?<Check className="past-check"/>:null}</div></div>}/>{!board.schedule.length&&<p className="schedule-empty">加入行程時間<br/>讓現在的任務亮起</p>}</section>}
-    {showAuto&&board.autoCountdown&&<section className={`timer-card auto-countdown ${auto.phase==='done'?'finished glow':''}`} aria-label={`自動倒數到 ${board.autoCountdown.target}`}><div className="timer-heading"><Timer/><span>{auto.phase==='done'?'時間到囉':`倒數到 ${board.autoCountdown.target}`}</span></div><div className="timer-digits">{displayDuration(auto.remaining)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,auto.remaining/auto.total*100)}%`}}/></div><div className="timer-caption">{board.autoCountdown.label||(auto.phase==='done'?'把手邊的事情收個尾。':'')}</div></section>}
+    {showAuto&&board.autoCountdown&&<section className={`timer-card auto-countdown ${auto.phase==='done'?'finished glow':''}`} aria-label={`自動倒數到 ${board.autoCountdown.target}`}><div className="timer-heading"><Timer/><span>{auto.phase==='done'?'時間到囉':auto.phase==='idle'?`${auto.fromLabel} 開始倒數`:`倒數到 ${board.autoCountdown.target}`}</span></div><div className="timer-digits">{displayDuration(auto.remaining)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,auto.remaining/auto.total*100)}%`}}/></div><div className="timer-caption">{board.autoCountdown.label||(auto.phase==='done'?'把手邊的事情收個尾。':'')}</div></section>}
     {showTimer&&(()=>{
      // 老師還沒設定或已收起倒數時，倒數框平常顯示 4 分鐘「準備倒數」；設定開始後顯示實際倒數
      const idle=!timer.visible;const sec=idle?DEFAULT_TIMER_SECONDS:seconds;const total=idle?DEFAULT_TIMER_SECONDS:timer.duration;

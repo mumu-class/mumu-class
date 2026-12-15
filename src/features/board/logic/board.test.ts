@@ -1,7 +1,7 @@
 // 移植自看板 V2 tests/board.test.mjs，案例與邊界不變
 import { assert, test } from "vitest";
 import {
-  activeSchedule, autoCountdownStatus, CORE_MODES, ongoingSchedule, scheduleLayout, displayDuration, examSession, fillExpected, initialState, remainingSeconds, scheduleError,
+  activeSchedule, addExamDay, autoCountdownStatus, CORE_MODES, examDays, examForNow, ongoingSchedule, scheduleLayout, displayDuration, examSession, fillExpected, initialState, remainingSeconds, scheduleError,
   taipeiClock, upgradeState, validState, type Board, type ExamConfig,
 } from "./board";
 
@@ -170,14 +170,44 @@ test("auto countdown runs from the first schedule start to the target, then glow
   const a = { on: true, target: "12:50", from: "", label: "完成任務" };
   const rows = [{ id: "a", start: "12:15", end: "12:45", text: "午餐" }, { id: "b", start: "12:50", end: "13:00", text: "安靜" }];
   const at = (t: string) => Date.parse(`2026-12-16T${t}+08:00`);
-  assert.equal(autoCountdownStatus(a, rows, at("12:14:59")).phase, "hidden");
+  const idle = autoCountdownStatus(a, rows, at("12:14:59"));
+  assert.equal(idle.phase, "idle"); assert.equal(idle.remaining, 35 * 60); assert.equal(idle.fromLabel, "12:15");
   const r = autoCountdownStatus(a, rows, at("12:15:00"));
   assert.equal(r.phase, "running"); assert.equal(r.remaining, 35 * 60); assert.equal(r.total, 35 * 60);
   assert.equal(autoCountdownStatus(a, rows, at("12:49:59")).remaining, 1);
   assert.equal(autoCountdownStatus(a, rows, at("12:50:00")).phase, "done");
   assert.equal(autoCountdownStatus(a, rows, at("12:59:59")).phase, "done");
-  assert.equal(autoCountdownStatus(a, rows, at("13:00:00")).phase, "hidden");
-  assert.equal(autoCountdownStatus({ ...a, from: "12:40" }, rows, at("12:39:59")).phase, "hidden");
+  assert.equal(autoCountdownStatus(a, rows, at("13:00:00")).phase, "idle");
+  assert.equal(autoCountdownStatus({ ...a, from: "12:40" }, rows, at("12:39:59")).phase, "idle");
   assert.equal(autoCountdownStatus({ ...a, on: false }, rows, at("12:30:00")).phase, "hidden");
   assert.equal(autoCountdownStatus(a, [], at("12:20:00")).phase, "running", "沒有行程時從目標前 30 分鐘開始");
+});
+
+test("exam spans several days: today's schedule shows automatically, old single-day data still works", () => {
+  const s = initialState(28);
+  const e = kind(s, "exam").exam!;
+  e.date = "2027-01-04";
+  assert.equal(validState(s), true, "舊格式（沒有 moreDays）照常可用");
+  addExamDay(e); addExamDay(e);
+  const days = examDays(e);
+  assert.deepEqual(days.map((d) => d.date), ["2027-01-04", "2027-01-05", "2027-01-06"]);
+  assert.equal(days[1].subjects.length, 3); assert.notEqual(days[1].subjects[0].id, days[0].subjects[0].id);
+  days[2].subjects[0].text = "自然";
+  assert.equal(validState(s), true);
+  const at = (d: string, t: string) => Date.parse(`${d}T${t}+08:00`);
+  assert.equal(examForNow(e, at("2027-01-05", "09:00:00")).date, "2027-01-05");
+  assert.equal(examForNow(e, at("2027-01-06", "09:00:00")).subjects[0].text, "自然");
+  assert.equal(examForNow(e, at("2026-12-20", "09:00:00")).date, "2027-01-04", "考前顯示最近的考試日");
+  assert.equal(examForNow(e, at("2027-02-01", "09:00:00")).date, "2027-01-06", "考完顯示最後一天");
+  assert.equal(examForNow(e, at("2027-01-04", "09:00:00"), days[2].id).date, "2027-01-06", "老師試看指定的那天");
+  const fri = initialState(); const fe = kind(fri, "exam").exam!; fe.date = "2027-01-08"; addExamDay(fe);
+  assert.equal(examDays(fe)[1].date, "2027-01-11", "新增的日期跳過週末");
+  e.moreDays![0].date = "2027-01-04";
+  assert.equal(validState(s), false, "同一天不能出現兩次");
+  e.moreDays![0].date = "2027-01-05"; e.moreDays![0].subjects[1].start = "09:00";
+  assert.equal(validState(s), false, "每一天的考程仍不能重疊");
+  e.moreDays![0].subjects[1].start = "09:40";
+  e.subjects[0].expected = 30; e.moreDays![0].subjects[0].actual = 29;
+  fillExpected(e, 28);
+  assert.deepEqual(examDays(e).flatMap((d) => d.subjects.map((x) => x.expected)), Array(9).fill(28), "帶入人數套用到每一天");
 });

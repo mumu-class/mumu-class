@@ -88,3 +88,13 @@
 .mumu-board .task-list.fit{padding:1.2cqw 1.6cqw 1.2cqw 0}
 .mumu-board .task-list.fit.two-col{column-gap:3cqw}
 .mumu-board .schedule-list.fit-sched{padding:.6cqw .4cqw .6cqw 0}
+
+/* 期考多天編輯 */
+.mumu-board .exam-day{border:1px solid #dfe6da;border-radius:14px;padding:14px 14px 4px;margin:16px 0;background:#fbfcf8}
+.mumu-board .exam-day-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.mumu-board .exam-day-heading h3{font-size:16px;font-weight:700;color:#3f5d4a}
+.mumu-board .exam-day .add-row{margin-bottom:12px}
+.mumu-board .add-row.add-day{border-style:solid;background:#f2f6ee;font-weight:600}
+.mumu-board .exam-preview-day{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.mumu-board .exam-preview-day .button{min-height:36px;padding:6px 12px;font-size:13px}
+.mumu-board .exam-preview-day .button.selected{background:#315e55;color:#fff;border-color:#315e55}
