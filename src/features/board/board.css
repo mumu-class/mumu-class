@@ -98,3 +98,12 @@
 .mumu-board .exam-preview-day{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .mumu-board .exam-preview-day .button{min-height:36px;padding:6px 12px;font-size:13px}
 .mumu-board .exam-preview-day .button.selected{background:#315e55;color:#fff;border-color:#315e55}
+
+/* 倒數框可以直接點（老師端） */
+.mumu-board .timer-card.timer-tap{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,box-shadow .12s ease}
+.mumu-board .timer-card.timer-tap:hover{box-shadow:0 0 0 .2cqw #c9a77a66}
+.mumu-board .timer-card.timer-tap:active{transform:scale(.985)}
+.mumu-board .timer-card.timer-tap:focus-visible{outline:.25cqw solid #8a6a3f;outline-offset:.3cqw}
+.mumu-board .timer-tap-hint{font-size:calc(var(--screen-small,1.75cqw)*.8);opacity:.6;font-weight:600;letter-spacing:.04em}
+.mumu-board .screen-side.both .timer-tap-hint{position:absolute;right:1.4cqw;top:1cqw}
+.mumu-board .screen-side .timer-card{position:relative}

@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { useBoardNoonTimeline } from "../board/api";
 import { useState } from "react";
 import { useClassData } from "../../lib/classData";
 import type { NoonTimelineEntry } from "../../lib/types";
@@ -17,6 +19,7 @@ export function NoonSettingsSection() {
   const settings = useCheckinSettings(cls.id);
   const rows = items.data ? rowsFromItems(items.data) : null;
   const timeline = settings.data?.noon_timeline ?? DEFAULT_NOON_TIMELINE;
+  const boardTimeline = useBoardNoonTimeline(cls.id);
 
   if (items.error || settings.error) return <section className="card p-4 text-rose-ink">中午任務設定讀取失敗，請重新整理頁面。</section>;
   if (!rows || settings.isLoading) return <section className="card p-4 text-muted">載入中…</section>;
@@ -27,7 +30,14 @@ export function NoonSettingsSection() {
       <h2 className="mb-1 text-lg font-black">中午時段｜固定任務與午餐時序</h2>
       <p className="mb-3 text-sm text-muted">{NOTE}</p>
       <ItemsEditor key={JSON.stringify(rows)} classId={cls.id} initial={rows} />
-      <TimelineEditor key={JSON.stringify(timeline)} classId={cls.id} initial={timeline} />
+      {boardTimeline.data?.length ? (
+        <div className="mt-4 rounded-lg bg-sage-soft p-3 text-sm">
+          <b>午餐時序跟著班級看板</b>：打卡台顯示的是班級看板「午間」的時間行程（{boardTimeline.data.map((e) => e.time.slice(0, 5)).join("、")}）。
+          要修改請到 <Link className="font-bold underline" to="/board">班級看板</Link> → 午間 → 編輯內容 → 時間與行程。
+        </div>
+      ) : (
+        <TimelineEditor key={JSON.stringify(timeline)} classId={cls.id} initial={timeline} />
+      )}
     </section>
   );
 }

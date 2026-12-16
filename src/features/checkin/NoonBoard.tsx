@@ -1,3 +1,4 @@
+import { useBoardNoonTimeline } from "../board/api";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useClassData } from "../../lib/classData";
@@ -33,6 +34,7 @@ export function NoonBoard() {
   const dayQ = useNoonDay(cls.id, date, true);
   const itemsQ = useNoonItems(cls.id);
   const settings = useCheckinSettings(cls.id);
+  const boardTimeline = useBoardNoonTimeline(cls.id);
   const serverNow = useServerNow(cls.id);
   const afterCutoff = useAfterCutoff(cls.id);
   const setDone = useNoonSetDone(cls.id, date);
@@ -62,7 +64,9 @@ export function NoonBoard() {
   const locked = archived || afterCutoff;
   // 17:00 之後老師只能用請假；不是老師就一律是打卡
   const effMode: NoonMode = !canTeach ? "tap" : locked && mode !== "leave" ? "tap" : mode;
-  const timeline = settings.data === undefined && !settings.isError ? null
+  // 午餐時序優先跟著班級看板「午間」的行程；看板沒有設定時才用設定頁的時序
+  const timeline = (settings.data === undefined && !settings.isError) || boardTimeline.isPending ? null
+    : boardTimeline.data?.length ? boardTimeline.data
     : settings.data?.noon_timeline?.length ? settings.data.noon_timeline : DEFAULT_NOON_TIMELINE;
 
   function tap(item: NoonViewItem, s: NoonViewStudent) {

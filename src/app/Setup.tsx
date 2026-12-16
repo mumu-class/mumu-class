@@ -3,11 +3,12 @@ import { useState } from "react";
 import { DEFAULT_ITEMS, DEFAULT_PLANNER_COLUMNS, DEFAULT_SEMESTER } from "../lib/defaults";
 import { must, supabase } from "../lib/supabase";
 import { parseRoster } from "../features/roster/logic/parseRoster";
+import { ArchivedClassList } from "../features/roster/ClassSection";
 
 /** 初次使用：建立班級、貼上名單，並放入預設的作業項目、規劃表欄位、學期與座位表 */
 export function Setup() {
   const qc = useQueryClient();
-  const [name, setName] = useState("311");
+  const [name, setName] = useState("");
   const [year, setYear] = useState(115);
   const [roster, setRoster] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,7 +53,7 @@ export function Setup() {
       <p className="text-sm text-muted">如果不想存完整姓名，可以只填遮蔽後的名字（例如「1 陳O聖」），英文名也可以不填。</p>
       <div className="card space-y-4 p-5">
         <div className="grid grid-cols-2 gap-3">
-          <div><label className="label" htmlFor="cls-name">班級</label><input id="cls-name" className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
+          <div><label className="label" htmlFor="cls-name">班級</label><input id="cls-name" className="input" placeholder="例：311 達文西" value={name} onChange={(e) => setName(e.target.value)} /></div>
           <div><label className="label" htmlFor="cls-year">學年度</label><input id="cls-year" type="number" className="input" value={year} onChange={(e) => setYear(Number(e.target.value))} /></div>
         </div>
         <div>
@@ -68,6 +69,8 @@ export function Setup() {
           {busy ? "建立中…" : `建立班級（${parsed.rows.length} 位學生）`}
         </button>
       </div>
+      {/* 封存舊班級後回到這個畫面時，可以把舊班級恢復回來 */}
+      <ArchivedClassList className="card p-5" />
     </div>
   );
 }
