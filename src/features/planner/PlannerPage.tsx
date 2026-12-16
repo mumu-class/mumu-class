@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClassData } from "../../lib/classData";
-import type { PlannerColumn } from "../../lib/types";
+import type { PlannerColumn, Semester } from "../../lib/types";
 import { downloadText, toCsv } from "../coins/logic/money";
 import { ErrorBox, Loading, PageTitle } from "../../shared/ui";
-import { useColumns, useEntries, useHolidays, useOffDays, useSaveCell, useSemester, useSemesterMutations } from "./api";
+import { useAddSemester, useColumns, useEntries, useHolidays, useOffDays, useSaveCell, useSemesterMutations, useSemesters } from "./api";
+import { nextSemesterDefaults, pickSemester, semesterError, taipeiToday } from "./logic/semesters";
 import { buildRows, nextSchoolDay, WEEKDAYS } from "./logic/calendar";
 import { autoCourseSocial, autoCourseZh, summaryItems, summaryText, type DayValues } from "./logic/rules";
 import { PlannerRow } from "./PlannerRow";
@@ -12,22 +13,72 @@ const GROUP_BG: Record<string, string> = {
   "國語｜核心": "bg-[#eaf3ff]", "國語｜補充與複習": "bg-[#fff7df]", "社會": "bg-[#eaf8ef]", "其他": "bg-[#fff0f3]",
 };
 
+/** 規劃表正在看的學期（每台裝置各自記住；沒選過就用目前的學期） */
+const pickKey = (classId: string) => `mumu.planner.semester.${classId}`;
+function readPick(classId: string) { try { return localStorage.getItem(pickKey(classId)) ?? ""; } catch { return ""; } }
+function writePick(classId: string, id: string) { try { localStorage.setItem(pickKey(classId), id); } catch { /* 無痕模式記不住，只是每次回到目前學期 */ } }
+
 export function PlannerPage() {
   const { cls } = useClassData();
-  const sem = useSemester(cls.id);
+  const sems = useSemesters(cls.id);
+  const [picked, setPicked] = useState(() => readPick(cls.id));
+  const current = sems.data ? pickSemester(sems.data, taipeiToday()) : undefined;
+  const sem = sems.data?.find((x) => x.id === picked) ?? current;
   const cols = useColumns();
   const hol = useHolidays();
-  const off = useOffDays(sem.data?.id);
-  const entries = useEntries(sem.data?.id);
-  const err = sem.error || cols.error || hol.error || off.error || entries.error;
+  const off = useOffDays(sem?.id);
+  const entries = useEntries(sem?.id);
+  const err = sems.error || cols.error || hol.error || off.error || entries.error;
   if (err) return <ErrorBox error={err} />;
-  if (!sem.data || !cols.data || !hol.data || !off.data || !entries.data) return <Loading />;
-  return <PlannerTable key={sem.data.id} />;
+  if (!sem || !current || !sems.data || !cols.data || !hol.data || !off.data || !entries.data) return <Loading />;
+  const choose = (id: string) => { setPicked(id); writePick(cls.id, id); };
+  return <PlannerTable key={sem.id} sem={sem} bar={<SemesterBar list={sems.data} sem={sem} current={current} onPick={choose} />} />;
 }
 
-function PlannerTable() {
+/** 學期切換與新增學期：每個學期的規劃資料各自保存，切換不會影響其他學期 */
+function SemesterBar({ list, sem, current, onPick }: { list: Semester[]; sem: Semester; current: Semester; onPick: (id: string) => void }) {
   const { cls } = useClassData();
-  const sem = useSemester(cls.id).data!;
+  const add = useAddSemester(cls.id);
+  const last = [...list].sort((a, b) => a.end_date.localeCompare(b.end_date)).at(-1);
+  const [form, setForm] = useState<null | { name: string; start_date: string; end_date: string }>(null);
+  const error = form ? semesterError(form, list) : null;
+  return (
+    <div className="w-full space-y-2">
+      <div className="flex flex-wrap items-end gap-3">
+        <div><label className="label" htmlFor="sem-pick">學期</label>
+          <select id="sem-pick" className="input" value={sem.id} onChange={(e) => onPick(e.target.value)}>
+            {list.map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === current.id ? "（目前）" : ""}</option>)}
+          </select></div>
+        {!form && <button className="btn" onClick={() => setForm(nextSemesterDefaults(last))}>＋ 新增學期</button>}
+      </div>
+      {sem.id !== current.id && (
+        <p className="rounded-lg bg-gold-soft px-3 py-2 text-sm text-gold-ink">
+          正在編輯「{sem.name}」。觀察紀錄等其他功能仍使用目前的學期「{current.name}」，到 {sem.start_date > current.end_date ? sem.start_date : "該學期期間"} 才會自動切換。
+        </p>
+      )}
+      {form && (
+        <div className="rounded-xl border border-line bg-paper p-3">
+          <h3 className="mb-2 font-bold">新增學期</h3>
+          <div className="flex flex-wrap items-end gap-3">
+            <div><label className="label" htmlFor="new-sem-name">名稱</label>
+              <input id="new-sem-name" className="input w-32" maxLength={20} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+            <div><label className="label" htmlFor="new-sem-start">開始</label>
+              <input id="new-sem-start" type="date" className="input" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
+            <div><label className="label" htmlFor="new-sem-end">結束</label>
+              <input id="new-sem-end" type="date" className="input" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} /></div>
+            <button className="btn-primary" disabled={!!error || add.isPending} onClick={() => add.mutate(form, { onSuccess: (s) => { setForm(null); onPick(s.id); } })}>建立</button>
+            <button className="btn" onClick={() => setForm(null)}>取消</button>
+          </div>
+          <p className={`mt-2 text-sm ${error ? "text-rose-ink" : "text-muted"}`}>{error ?? "日期之後還可以再改。新學期從空白開始，規劃表欄位沿用；目前學期的資料完全不變。"}</p>
+          {add.isError && <p className="mt-1 text-sm text-rose-ink">建立失敗，請再試一次。</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlannerTable({ sem, bar }: { sem: Semester; bar: React.ReactNode }) {
+  const { cls } = useClassData();
   const columns = useColumns().data!;
   const holidays = useHolidays().data!;
   const offDays = useOffDays(sem.id).data!;
@@ -103,7 +154,7 @@ function PlannerTable() {
         merge(v["國語課程進度"], autoCourseZh(v)), merge(v["社會課程進度"], autoCourseSocial(v)),
         ...hwCols.map((c) => v[c.key] ?? "")];
     });
-    downloadText("MuMu整學期課程進度規劃表.csv", toCsv([header, ...body]));
+    downloadText(`MuMu課程進度規劃表_${sem.name.replace(/\s+/g, "")}.csv`, toCsv([header, ...body]));
   }
 
   const th = "border-b border-r border-line px-1 py-2 text-center font-black text-sm";
@@ -113,6 +164,7 @@ function PlannerTable() {
       <style>{`@media print { @page { size: A3 landscape; margin: 7mm; } .planner-wrap { max-height: none !important; overflow: visible !important; } }`}</style>
       <PageTitle>📚 整學期課程進度規劃表</PageTitle>
       <div className="card mb-3 flex flex-wrap items-end gap-3 p-3 print:hidden">
+        {bar}
         <div><label className="label" htmlFor="sem-start">學期開始</label>
           <input id="sem-start" type="date" className="input" defaultValue={sem.start_date} onBlur={(e) => e.target.value && e.target.value !== sem.start_date && semM.update.mutate({ start_date: e.target.value })} /></div>
         <div><label className="label" htmlFor="sem-end">學期結束</label>
