@@ -3,15 +3,35 @@ import { DEFAULT_PLANNER_COLUMNS, DEFAULT_SEMESTER } from "../../lib/defaults";
 import { fetchAll } from "../../lib/fetchAll";
 import { must, supabase } from "../../lib/supabase";
 import type { OffDay, PlannerColumn, PlannerEntry, Semester } from "../../lib/types";
+import { pickSemester, taipeiToday } from "./logic/semesters";
 
+/** 這個班級的所有學期（依開始日期排序）；一個都沒有時建立預設學期 */
+async function fetchSemesters(classId: string): Promise<Semester[]> {
+  const found = await must(supabase.from("semesters").select("*").eq("class_id", classId).order("start_date").returns<Semester[]>());
+  if (found.length) return found;
+  return [await must(supabase.from("semesters").insert({ ...DEFAULT_SEMESTER, class_id: classId }).select("*").single<Semester>())];
+}
+
+export function useSemesters(classId: string) {
+  return useQuery({ queryKey: ["semesters", classId], queryFn: () => fetchSemesters(classId) });
+}
+
+/** 「目前的學期」（今天所在的學期，寒暑假用最近開始的那個），觀察紀錄等功能用這個 */
 export function useSemester(classId: string) {
   return useQuery({
-    queryKey: ["semester", classId],
-    queryFn: async () => {
-      const found = await must(supabase.from("semesters").select("*").eq("class_id", classId).order("created_at").limit(1).returns<Semester[]>());
-      if (found[0]) return found[0];
-      return must(supabase.from("semesters").insert({ ...DEFAULT_SEMESTER, class_id: classId }).select("*").single<Semester>());
-    },
+    queryKey: ["semesters", classId],
+    queryFn: () => fetchSemesters(classId),
+    select: (list) => pickSemester(list, taipeiToday())!,
+  });
+}
+
+/** 新增學期（例如下學期）；既有學期與它的規劃資料都不會變動 */
+export function useAddSemester(classId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { name: string; start_date: string; end_date: string }) =>
+      must(supabase.from("semesters").insert({ ...v, name: v.name.trim(), class_id: classId }).select("*").single<Semester>()),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["semesters", classId] }),
   });
 }
 
@@ -77,7 +97,7 @@ export function useSemesterMutations(classId: string, semesterId: string | undef
   const qc = useQueryClient();
   const update = useMutation({
     mutationFn: (patch: Partial<Semester>) => must(supabase.from("semesters").update(patch).eq("id", semesterId!)),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["semester", classId] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["semesters", classId] }),
   });
   const addOff = useMutation({
     mutationFn: (v: { date: string; reason: string }) => must(supabase.from("semester_off_days").upsert({ semester_id: semesterId, ...v }, { onConflict: "semester_id,date" })),

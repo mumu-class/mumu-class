@@ -79,7 +79,7 @@ function ScheduleList({layout,renderRow}:{layout:{row:ScheduleItem;depth:number}
   <div className="schedule-col">{colB.map(x=>renderRow(x.row))}</div>
  </div>;
 }
-export default function BoardScreen({board,timer,now,onEdit,previewTime,previewDay,className,waitingList={status:'unlinked',seats:[]}}:{board:Board;timer:TimerState;now:number;onEdit?:()=>void;previewTime?:string;previewDay?:string;className:string;waitingList?:WaitingList}){
+export default function BoardScreen({board,timer,now,onEdit,previewTime,previewDay,className,onTimerTap,waitingList={status:'unlinked',seats:[]}}:{board:Board;timer:TimerState;now:number;onEdit?:()=>void;previewTime?:string;previewDay?:string;className:string;onTimerTap?:()=>void;waitingList?:WaitingList}){
  const isExam=board.kind==='exam';const isBreak=board.kind==='break';
  const dateBase=taipeiDate(now);
  const trialNow=previewTime?Date.parse(`${isExam?dateBase:taipeiDate(now)}T${previewTime}:00+08:00`):now;
@@ -113,7 +113,9 @@ export default function BoardScreen({board,timer,now,onEdit,previewTime,previewD
     {showTimer&&(()=>{
      // 老師還沒設定或已收起倒數時，倒數框平常顯示 4 分鐘「準備倒數」；設定開始後顯示實際倒數
      const idle=!timer.visible;const sec=idle?DEFAULT_TIMER_SECONDS:seconds;const total=idle?DEFAULT_TIMER_SECONDS:timer.duration;
-     return <section className={`timer-card ${sec===0?'finished glow':''}`}><div className="timer-heading"><Timer/><span>{sec===0?'時間到囉':!idle&&timer.running?'倒數計時':idle||(!timer.endAt&&sec===total)?'準備倒數':'倒數已暫停'}</span></div><div className="timer-digits">{displayDuration(sec)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,sec/total*100)}%`}}/></div><div className="timer-caption">{sec===0?'把手邊的事情收個尾。':timer.label}</div></section>;})()}
+     // 老師端可以直接點倒數框：待命／暫停時開始、倒數中暫停、時間到回到待命
+     const tap=onTimerTap?{role:'button',tabIndex:0,onClick:(e:React.MouseEvent)=>{e.stopPropagation();onTimerTap();},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();onTimerTap();}},'aria-label':sec===0?'重設倒數':!idle&&timer.running?'暫停倒數':'開始倒數',title:sec===0?'點一下重設':!idle&&timer.running?'點一下暫停':'點一下開始倒數'}:{};
+     return <section className={`timer-card ${sec===0?'finished glow':''} ${onTimerTap?'timer-tap':''}`} {...tap}><div className="timer-heading"><Timer/><span>{sec===0?'時間到囉':!idle&&timer.running?'倒數計時':idle||(!timer.endAt&&sec===total)?'準備倒數':'倒數已暫停'}</span></div><div className="timer-digits">{displayDuration(sec)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,sec/total*100)}%`}}/></div><div className="timer-caption">{sec===0?'把手邊的事情收個尾。':timer.label}</div>{onTimerTap&&<div className="timer-tap-hint">{sec===0?'點一下重設':!idle&&timer.running?'點一下暫停':'點一下開始'}</div>}</section>;})()}
    </aside>}
   </div>}
   {board.note&&<footer className="screen-note"><Bell/><span>{board.note}</span></footer>}

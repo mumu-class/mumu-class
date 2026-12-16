@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { NoonTimelineEntry } from "../../lib/types";
 import { supabase } from "../../lib/supabase";
-import { initialState, upgradeState, validState, type BoardState } from "./logic/board";
+import { initialState, scheduleLayout, upgradeState, validState, type BoardState } from "./logic/board";
 
 /**
  * 看板資料同步（移植自看板 V2 use-board.ts，改成讀寫 Supabase 的 board_states）。
@@ -114,4 +116,23 @@ export function useBoard(classId: string, readonly: boolean, headcount: number) 
   };
 
   return { state, status, error, conflict, update, refresh, resolve };
+}
+
+/**
+ * 午間打卡台的「午餐時序」改為跟著班級看板「午間」的時間行程（老師需求：兩邊只設定一次）。
+ * 看板沒有午間行程時回傳 null，打卡台沿用原本在設定頁輸入的時序。
+ */
+export function useBoardNoonTimeline(classId: string) {
+  return useQuery({
+    queryKey: ["board-noon-timeline", classId],
+    queryFn: async (): Promise<NoonTimelineEntry[] | null> => {
+      const { data, error } = await supabase.from("board_states").select("state").eq("class_id", classId).maybeSingle();
+      if (error) throw new Error("暫時無法讀取班級看板");
+      if (!data) return null;
+      const noon = upgradeState(data.state).boards.find((b) => b.kind === "noon");
+      if (!noon?.schedule.length) return null;
+      return scheduleLayout(noon.schedule).map(({ row }) => ({ time: `${row.start}–${row.end}`, label: row.text || "未命名行程" }));
+    },
+    refetchInterval: 60_000,
+  });
 }

@@ -10,12 +10,14 @@ import { downloadText } from "../coins/logic/money";
 import { useToast } from "../../shared/Toast";
 import { PageTitle } from "../../shared/ui";
 import { parseRoster } from "./logic/parseRoster";
+import { ClassSection } from "./ClassSection";
 
 export function SettingsPage() {
   return (
     <>
       <PageTitle>設定</PageTitle>
       <div className="space-y-4">
+        <ClassSection />
         <RosterSection />
         <ItemsSection />
         <CheckinPinSection />
