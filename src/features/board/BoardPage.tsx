@@ -3,7 +3,7 @@ import {Link} from 'react-router-dom';
 import {useClassData} from '../../lib/classData';
 import {useRetentionList} from './retention';
 import './board.css';
-import {Sun,Coffee,Brush,Cookie,ClipboardList,Plus,Check,Cloud,CloudOff,Monitor,Expand,Pencil,Timer,Play,Pause,RotateCcw,X,ChevronUp,ChevronDown,Trash2,Copy,BookOpen,ExternalLink,Settings2,Volume2,VolumeX,ArrowLeft,Eye,EyeOff} from 'lucide-react';
+import {Sun,Bell,Coffee,Brush,Cookie,ClipboardList,Plus,Check,Cloud,CloudOff,Monitor,Expand,Pencil,Timer,Play,Pause,RotateCcw,X,ChevronUp,ChevronDown,Trash2,Copy,BookOpen,ExternalLink,Settings2,Volume2,VolumeX,ArrowLeft,Eye,EyeOff} from 'lucide-react';
 import BoardScreen from './BoardScreen';
 import ExamEditor from './ExamEditor';
 import {useBoard} from './api';
@@ -18,7 +18,7 @@ function Workspace({readonly}:{readonly:boolean}){
   const offset=0;
   const waitingList=useRetentionList(cls.id);
   const [now,setNow]=useState(Date.now()),[projecting,setProjecting]=useState(false),[editor,setEditor]=useState(false),[editorTab,setEditorTab]=useState<'content'|'schedule'>('content');
-  const [timerOpen,setTimerOpen]=useState(false),[minutes,setMinutes]=useState(DEFAULT_TIMER_SECONDS/60),[seconds,setSeconds]=useState(0),[previewTime,setPreviewTime]=useState(''),[previewDay,setPreviewDay]=useState(''),[sound,setSound]=useState(false);
+  const [timerOpen,setTimerOpen]=useState(false),[minutes,setMinutes]=useState(DEFAULT_TIMER_SECONDS/60),[seconds,setSeconds]=useState(0),[previewTime,setPreviewTime]=useState(''),[previewDay,setPreviewDay]=useState(''),[sound,setSound]=useState(readAlarmPref);
   const [message,setMessage]=useState('');
   const audio=useRef<AudioContext|null>(null),lastRemaining=useRef<number|null>(null),drawerRef=useRef<HTMLElement|null>(null);
   const projection=readonly||projecting;
@@ -40,8 +40,7 @@ function Workspace({readonly}:{readonly:boolean}){
   const remaining=state?remainingSeconds(state.timer,now):0;
   useEffect(()=>{
     if(state?.boards.find(b=>b.id===state.activeId)?.kind!=='exam'&&state?.timer.running&&remaining===0&&lastRemaining.current!==null&&lastRemaining.current>0&&sound&&audio.current){
-      const ctx=audio.current;
-      [0,.35,.7].forEach((at)=>{const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=660;gain.gain.setValueAtTime(0,ctx.currentTime+at);gain.gain.linearRampToValueAtTime(.15,ctx.currentTime+at+.03);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+at+.3);osc.connect(gain);gain.connect(ctx.destination);osc.start(ctx.currentTime+at);osc.stop(ctx.currentTime+at+.32);});
+      playAlarm(audio.current);
     }
     lastRemaining.current=remaining;
   },[remaining,sound,state?.timer.running,state?.activeId]);
@@ -53,17 +52,20 @@ function Workspace({readonly}:{readonly:boolean}){
   function addBoard(duplicate=false){if(!state||state.boards.length>=30)return;const current=state.boards.find(b=>b.id===state.activeId)!;const b:Board=duplicate?{...structuredClone(current),kind:'custom',id:uid(),name:current.name.slice(0,9)+'副本'}:{id:uid(),kind:'custom',name:'新看板',title:'今天，一起完成',subtitle:'今日提醒',note:'',theme:'blue',scheduleOn:false,schedule:[],tasks:[{id:uid(),text:'',emphasis:''}]};update(s=>({...s,activeId:b.id,boards:[...s.boards,b]}));showEditor();}
   function removeBoard(){if(!state||state.boards.length<=1)return;if(!confirm('刪除這個看板及其內容？其他看板會保留。'))return;update(s=>{s.boards=s.boards.filter(b=>b.id!==s.activeId);s.activeId=s.boards[0].id;return s;});setEditor(false);}
   const setTimer=(fn:(t:BoardState['timer'])=>void)=>update(s=>{fn(s.timer);return s;});
-  const startTimer=()=>{const duration=Math.min(10800,Math.max(1,Math.floor(minutes*60+seconds)));setTimer(t=>{t.duration=duration;t.remaining=duration;t.endAt=now+duration*1000;t.running=true;t.visible=true;});};
+  const startTimer=()=>{if(sound)void ensureAudio();const duration=Math.min(10800,Math.max(1,Math.floor(minutes*60+seconds)));setTimer(t=>{t.duration=duration;t.remaining=duration;t.endAt=now+duration*1000;t.running=true;t.visible=true;});};
   const pauseTimer=()=>setTimer(t=>{t.remaining=remainingSeconds(t,now);t.running=false;t.endAt=null;});
   const resumeTimer=()=>setTimer(t=>{const r=t.remaining>0?t.remaining:t.duration;t.remaining=r;t.running=true;t.endAt=now+r*1000;t.visible=true;});
   const resetTimer=()=>setTimer(t=>{t.remaining=t.duration;t.running=false;t.endAt=null;});
   // 直接點看板上的倒數框：待命（顯示 4 分鐘）時開始、倒數中暫停、暫停時繼續、時間到回到待命
-  const tapTimer=()=>setTimer(t=>{const rem=remainingSeconds(t,now);
+  const tapTimer=()=>{if(sound)void ensureAudio();setTimer(t=>{const rem=remainingSeconds(t,now);
    if(!t.visible){t.duration=DEFAULT_TIMER_SECONDS;t.remaining=DEFAULT_TIMER_SECONDS;t.endAt=now+DEFAULT_TIMER_SECONDS*1000;t.running=true;t.visible=true;return;}
    if(rem===0){t.remaining=t.duration;t.running=false;t.endAt=null;return;}
    if(t.running){t.remaining=rem;t.running=false;t.endAt=null;return;}
-   t.remaining=rem;t.endAt=now+rem*1000;t.running=true;});
-  const toggleSound=async()=>{if(sound){setSound(false);return;}try{audio.current??=new AudioContext();await audio.current.resume();setSound(true);setMessage('此裝置已啟用提示音。');}catch{setMessage('此瀏覽器暫時無法播放提示音，倒數仍會顯示時間到。');}};
+   t.remaining=rem;t.endAt=now+rem*1000;t.running=true;});};
+  // 瀏覽器規定要在老師點擊後才能發聲：點倒數框、按開始、或在頁面上任意點一下時先把聲音準備好
+  const ensureAudio=async()=>{try{audio.current??=new AudioContext();if(audio.current.state!=='running')await audio.current.resume();return true;}catch{return false;}};
+  useEffect(()=>{if(!sound)return;const unlock=()=>{void ensureAudio();};window.addEventListener('pointerdown',unlock,{once:true});return()=>window.removeEventListener('pointerdown',unlock);},[sound]);
+  const toggleSound=async()=>{if(sound){setSound(false);writeAlarmPref(false);setMessage('此裝置已關閉鬧鈴。');return;}if(await ensureAudio()){setSound(true);writeAlarmPref(true);playAlarm(audio.current!,1);setMessage('此裝置已開啟鬧鈴（剛剛那聲就是時間到的聲音）。');}else setMessage('此瀏覽器暫時無法播放鬧鈴，倒數仍會顯示時間到。');};
   if(!state)return <div className="loading-shell"><div className="brand-mark"><Sun/></div><h1>MuMu Class 班級看板</h1><p>{error||'正在載入你的看板…'}</p>{error&&<button className="primary" onClick={()=>void refresh()}>重新連線</button>}</div>;
   const board=state.boards.find(b=>b.id===state.activeId)!;
   // 倒數框顯示／收起（每個看板各自記住）：收起時若倒數正在顯示，一併收起並保留剩餘時間
@@ -72,7 +74,7 @@ function Workspace({readonly}:{readonly:boolean}){
   const isExam=board.kind==='exam';
   const primary=CORE_MODES.map(mode=>state.boards.find(b=>b.kind===mode)).filter((b):b is Board=>!!b);
   const extras=state.boards.filter(b=>!primary.some(p=>p.id===b.id));
-  const icons={morning:Sun,break:BookOpen,noon:Coffee,cleaning:Brush,snack:Cookie,exam:ClipboardList,custom:BookOpen};
+  const icons={morning:Sun,break:BookOpen,prep:Bell,noon:Coffee,cleaning:Brush,snack:Cookie,exam:ClipboardList,custom:BookOpen};
   const timingError=scheduleError(board.schedule,true);
   const statusIcon=error?<CloudOff/>:status==='已同步'?<Check/>:<Cloud/>;
   const openSeparate=()=>{window.open('/board/screen','mumu-projection');};
@@ -89,7 +91,7 @@ function Workspace({readonly}:{readonly:boolean}){
         <p className="workspace-note">今天的內容會保留，下次打開就能繼續使用。<span>MuMu Class · 班級看板</span></p>
       </main>
     </>}
-    {projection&&<div className="projection-stage"><BoardScreen board={board} timer={state.timer} now={now} className={cls.name} waitingList={waitingList} onTimerTap={readonly?undefined:tapTimer}/>{error&&<div className="projection-offline">連線中斷 · 目前顯示最後同步內容</div>}<div className="projection-controls">{!readonly&&<button onClick={leaveProjection}><ArrowLeft/>返回編輯</button>}<button onClick={()=>void fullScreen()}><Expand/>全螢幕</button>{!readonly&&!isExam&&!board.autoCountdown?.on&&<button onClick={toggleTimerBox}>{timerShown?<EyeOff/>:<Eye/>}{timerShown?'收起倒數框':'顯示倒數框'}</button>}{!isExam&&<button onClick={()=>void toggleSound()}>{sound?<Volume2/>:<VolumeX/>}{sound?'提示音已開':'啟用提示音'}</button>}{readonly&&<Link to="/board">老師編輯</Link>}</div></div>}
+    {projection&&<div className="projection-stage"><BoardScreen board={board} timer={state.timer} now={now} className={cls.name} waitingList={waitingList} onTimerTap={readonly?undefined:tapTimer}/>{error&&<div className="projection-offline">連線中斷 · 目前顯示最後同步內容</div>}<div className="projection-controls">{!readonly&&<button onClick={leaveProjection}><ArrowLeft/>返回編輯</button>}<button onClick={()=>void fullScreen()}><Expand/>全螢幕</button>{!readonly&&!isExam&&!board.autoCountdown?.on&&<button onClick={toggleTimerBox}>{timerShown?<EyeOff/>:<Eye/>}{timerShown?'收起倒數框':'顯示倒數框'}</button>}{!isExam&&<button onClick={()=>void toggleSound()}>{sound?<Volume2/>:<VolumeX/>}{sound?'鬧鈴已開':'開啟鬧鈴'}</button>}{readonly&&<Link to="/board">老師編輯</Link>}</div></div>}
     {!projection&&!isExam&&timerOpen&&<section className="timer-popover" aria-label="倒數計時工具"><div className="popover-heading"><div><Timer/><h2>給專心一點時間</h2></div><button className="icon-button" aria-label="關閉倒數工具" onClick={()=>setTimerOpen(false)}><X/></button></div><div className="timer-presets">{[3,4,5,10,15].map(m=><button key={m} className={minutes===m&&seconds===0?'active':''} onClick={()=>{setMinutes(m);setSeconds(0);}}>{m} 分</button>)}</div><div className="timer-input-row"><label><input aria-label="倒數分鐘" type="number" min="0" max="180" value={minutes} onChange={e=>setMinutes(Math.max(0,Math.min(180,Number(e.target.value)||0)))}/>分</label><span>:</span><label><input aria-label="倒數秒數" type="number" min="0" max="59" value={seconds} onChange={e=>setSeconds(Math.max(0,Math.min(59,Number(e.target.value)||0)))}/>秒</label><button className="primary" onClick={startTimer}><Play/>開始倒數</button></div><label className="field-label">倒數提示文字<input value={state.timer.label} maxLength={40} onChange={e=>setTimer(t=>{t.label=e.target.value;})}/></label>{state.timer.visible&&<div className="timer-live-controls"><strong>{displayDuration(remaining)}</strong><button className="button" onClick={state.timer.running&&remaining>0?pauseTimer:resumeTimer}>{state.timer.running&&remaining>0?<><Pause/>暫停</>:<><Play/>繼續</>}</button><button className="icon-button" aria-label="重設倒數" onClick={resetTimer}><RotateCcw/></button><button className="text-button" onClick={()=>setTimer(t=>{t.remaining=remainingSeconds(t,now);t.visible=false;t.running=false;t.endAt=null;})}>收起倒數</button></div>}<div className="timer-sound"><button className="text-button" onClick={()=>void toggleSound()}>{sound?<Volume2/>:<VolumeX/>}此裝置提示音：{sound?'開':'關'}</button><small>其他裝置需各自啟用聲音</small></div></section>}
     {editor&&!projection&&<><div className="drawer-backdrop" onClick={()=>setEditor(false)}/><aside ref={drawerRef} className="editor-drawer" role="dialog" aria-modal="true" aria-labelledby="editor-title"><header className="drawer-heading"><div><span className="eyebrow">{board.name}看板</span><h2 id="editor-title">{isExam?'期考考程與人數':'把今天的提醒寫下來'}</h2></div><button className="icon-button" aria-label="完成編輯" onClick={()=>setEditor(false)}><X/></button></header>{!isExam&&<div className="drawer-tabs"><button className={editorTab==='content'?'active':''} onClick={()=>setEditorTab('content')}>公告內容</button><button className={editorTab==='schedule'?'active':''} onClick={()=>setEditorTab('schedule')}>時間與行程</button></div>}<div className="drawer-body">
       {isExam?<ExamEditor board={board} editBoard={editBoard} now={now} previewTime={previewTime} setPreviewTime={setPreviewTime} previewDay={previewDay} setPreviewDay={setPreviewDay} headcount={students.length}/>:editorTab==='content'?<>
@@ -130,3 +132,23 @@ function Workspace({readonly}:{readonly:boolean}){
     {message&&<div className="toast" role="status">{message}</div>}
   </div>;
 }
+
+/**
+ * 倒數時間到的鬧鈴（老師回饋原本太小聲）：高低兩音交替、連續四輪約 5 秒，經過壓縮器放大音量。
+ * 期考、午間自動倒數不發聲。rounds 可指定輪數（開啟鬧鈴時試播一輪）。
+ */
+function playAlarm(ctx:AudioContext,rounds=4){
+ const comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=6;comp.connect(ctx.destination);
+ const master=ctx.createGain();master.gain.value=.9;master.connect(comp);
+ const t0=ctx.currentTime+.05;
+ for(let r=0;r<rounds;r++)for(let i=0;i<3;i++){
+  const at=t0+r*1.25+i*.24;const osc=ctx.createOscillator(),g=ctx.createGain();
+  osc.type='triangle';osc.frequency.value=i%2?1319:988;
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.8,at+.015);g.gain.setValueAtTime(.8,at+.15);g.gain.exponentialRampToValueAtTime(.001,at+.21);
+  osc.connect(g);g.connect(master);osc.start(at);osc.stop(at+.22);
+ }
+}
+/** 鬧鈴開關每台裝置各自記住，預設開啟 */
+const ALARM_KEY='mumu.board.alarm';
+function readAlarmPref(){try{return localStorage.getItem(ALARM_KEY)!=='off';}catch{return true;}}
+function writeAlarmPref(on:boolean){try{localStorage.setItem(ALARM_KEY,on?'on':'off');}catch{/* 無痕模式記不住，只是下次回到預設 */}}

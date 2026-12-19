@@ -1,3 +1,4 @@
+import { NAV_ICONS, type NavIconKey } from "../shared/NavIcons";
 import { useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useClassroom } from "../features/checkin/classroom";
@@ -8,14 +9,14 @@ import { Setup } from "./Setup";
 
 // short：手機底部分頁的名稱（8 格，每格約 40–48px，放不下 5 個字）
 const NAV = [
-  { to: "/homework", icon: "✏️", label: "作業小管家", short: "作業" },
-  { to: "/checkin", icon: "✅", label: "任務打卡", short: "打卡" },
-  { to: "/logs", icon: "📝", label: "觀察紀錄", short: "觀察" },
-  { to: "/coins", icon: "🪙", label: "MUMU 幣", short: "MUMU" },
-  { to: "/seating", icon: "🪑", label: "座位表", short: "座位" },
-  { to: "/planner", icon: "📚", label: "課程規劃", short: "規劃" },
-  { to: "/board", icon: "📺", label: "班級看板", short: "看板" },
-  { to: "/settings", icon: "⚙️", label: "設定", short: "設定" },
+  { to: "/homework", icon: "homework" as NavIconKey, label: "作業小管家", short: "作業" },
+  { to: "/checkin", icon: "checkin" as NavIconKey, label: "任務打卡", short: "打卡" },
+  { to: "/logs", icon: "logs" as NavIconKey, label: "觀察紀錄", short: "觀察" },
+  { to: "/coins", icon: "coins" as NavIconKey, label: "MUMU 幣", short: "MUMU" },
+  { to: "/seating", icon: "seating" as NavIconKey, label: "座位表", short: "座位" },
+  { to: "/planner", icon: "planner" as NavIconKey, label: "課程規劃", short: "規劃" },
+  { to: "/board", icon: "board" as NavIconKey, label: "班級看板", short: "看板" },
+  { to: "/settings", icon: "settings" as NavIconKey, label: "設定", short: "設定" },
 ];
 
 /** 載入班級、名單、作業項目；還沒有班級時顯示初次設定 */
@@ -65,7 +66,7 @@ export function Layout() {
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} title={collapsed ? n.label : undefined} aria-label={collapsed ? n.label : undefined}
               className={({ isActive }) => `rounded-lg py-2 font-bold ${collapsed ? "text-center text-lg" : "px-3"} ${isActive ? "bg-sage text-white" : "hover:bg-sage-soft"}`}>
-              {collapsed ? n.icon : <><span className="mr-2">{n.icon}</span>{n.label}</>}
+              {collapsed ? <NavIcon k={n.icon} /> : <span className="inline-flex items-center gap-2"><NavIcon k={n.icon} />{n.label}</span>}
             </NavLink>
           ))}
         </nav>
@@ -91,11 +92,17 @@ export function Layout() {
           <NavLink key={n.to} to={n.to}
             aria-label={n.label}
             className={({ isActive }) => `flex min-w-0 flex-col items-center py-2 text-[11px] font-bold ${isActive ? "text-sage" : "text-muted"}`}>
-            <span className="text-xl leading-none">{n.icon}</span>
+            <NavIcon k={n.icon} size={24} />
             <span className="mt-1 whitespace-nowrap">{n.short}</span>
           </NavLink>
         ))}
       </nav>
     </div>
   );
+}
+
+/** 選單小圖示（自繪 SVG，不用系統表情符號） */
+function NavIcon({ k, size = 22 }: { k: NavIconKey; size?: number }) {
+  const I = NAV_ICONS[k];
+  return <I size={size} />;
 }

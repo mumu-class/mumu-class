@@ -57,7 +57,7 @@ test("legacy migration preserves all saved text and dismissal board", () => {
   const next = upgradeState(old);
   assert.equal(next.schemaVersion, 2);
   assert.equal(validState(next), true);
-  assert.deepEqual(next.boards.slice(0, 6).map((b) => b.kind), [...CORE_MODES]);
+  assert.deepEqual(next.boards.slice(0, CORE_MODES.length).map((b) => b.kind), [...CORE_MODES]);
   assert.equal(next.boards[0].title, "老師修改的大標題");
   assert.equal(next.boards.find((b) => b.id === "afternoon")!.note, "原本放學內容");
   assert.equal(next.activeId, "afternoon");
@@ -210,4 +210,16 @@ test("exam spans several days: today's schedule shows automatically, old single-
   e.subjects[0].expected = 30; e.moreDays![0].subjects[0].actual = 29;
   fillExpected(e, 28);
   assert.deepEqual(examDays(e).flatMap((d) => d.subjects.map((x) => x.expected)), Array(9).fill(28), "帶入人數套用到每一天");
+});
+
+test("prep board is added once after break for saved data, keeping everything else", () => {
+  const s = initialState();
+  s.boards = s.boards.filter((b) => b.kind !== "prep");
+  s.boards.find((b) => b.kind === "break")!.title = "老師改過的課間";
+  const next = upgradeState(s);
+  assert.deepEqual(next.boards.map((b) => b.kind).slice(0, 4), ["morning", "break", "prep", "noon"]);
+  assert.equal(next.boards.find((b) => b.kind === "break")!.title, "老師改過的課間");
+  assert.equal(kind(next, "prep").timerBox, true);
+  assert.equal(validState(next), true);
+  assert.deepEqual(upgradeState(next), next, "再升級一次不會多出第二個預備鐘");
 });

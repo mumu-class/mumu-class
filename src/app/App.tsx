@@ -24,6 +24,7 @@ import { PlannerPage } from "../features/planner/PlannerPage";
 import { SettingsPage } from "../features/roster/SettingsPage";
 import { SeatingPage } from "../features/seating/SeatingPage";
 import { SeatingPrint } from "../features/seating/SeatingPrint";
+import { SeatingShow } from "../features/seating/SeatingShow";
 import { LogDaily } from "../features/studentlog/LogDaily";
 import { LogExport } from "../features/studentlog/LogExport";
 import { LogNew } from "../features/studentlog/LogNew";
@@ -63,6 +64,7 @@ export function App() {
         <ClassroomGuard>
           <Routes>
             <Route path="/seating/:layoutId/print" element={<SeatingPrint />} />
+            <Route path="/seating/:layoutId/show" element={<SeatingShow />} />
             <Route path="/board" element={<BoardPage />} />
             <Route path="/board/screen" element={<BoardPage readonly />} />
             <Route element={<Layout />}>

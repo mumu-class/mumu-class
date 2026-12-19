@@ -57,6 +57,7 @@ export function SeatingPage() {
         {!layout.is_current && <button className="btn-soft" onClick={() => m.makeCurrent.mutate(layout.id)}>設為目前座位表</button>}
         <button className="btn-soft" onClick={randomize} disabled={m.replaceAll.isPending}>隨機排座位</button>
         <button className="btn" onClick={saveAs}>另存新座位表</button>
+        <Link className="btn-primary" to={`/seating/${layout.id}/show`}>全螢幕展示</Link>
         <Link className="btn" to={`/seating/${layout.id}/print`}>列印／輸出 PDF</Link>
         <button className="btn-danger" onClick={clearAll}>全部清空</button>
       </div>

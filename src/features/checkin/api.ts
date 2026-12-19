@@ -191,6 +191,15 @@ export function useUpdateTask(classId: string) {
   });
 }
 
+/** 直接清除進行中的任務（不封存，打錯時用）；刪除前的內容會留在 audit_log */
+export function useDiscardTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (taskId: string) => callRpc<null>("task_discard", { p_task_id: taskId }),
+    onSettled: () => { qc.invalidateQueries({ queryKey: checkinKeys.all }); },
+  });
+}
+
 export function useArchiveTasks() {
   const qc = useQueryClient();
   return useMutation({
