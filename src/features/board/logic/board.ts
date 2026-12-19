@@ -12,7 +12,10 @@ export type ExamConfig = { date: string; subjects: ExamSubject[]; moreDays?: Exa
 export const MAX_EXAM_DAYS = 5;
 export type Board = { id: string; kind: BoardKind; name: string; title: string; subtitle: string; tasks: Task[]; note: string; scheduleOn: boolean; schedule: ScheduleItem[]; theme: 'blue' | 'sage' | 'rose'; exam?: ExamConfig;
   /** 顯示倒數計時框（老師手動設定、按開始）；沒有行程時放在最右邊的窄直框 */ timerBox?: boolean;
-  /** 自動倒數：從 from（空白＝第一段行程開始）倒數到 target，時間到亮燈、無聲 */ autoCountdown?: AutoCountdown };
+  /** 自動倒數：從 from（空白＝第一段行程開始）倒數到 target，時間到亮燈、無聲 */ autoCountdown?: AutoCountdown;
+  /** 課間留班名單依據（沒設定＝任務打卡所有進行中的任務，原本的做法） */ retention?: Retention };
+/** picked：只看勾選的項目，任一項沒完成就留班。tasks＝任務打卡、morning＝早上打卡台項目、homework＝作業小管家的作業 */
+export type Retention = { mode: 'checkin' | 'picked'; tasks: string[]; morning: string[]; homework: string[] };
 export type AutoCountdown = { on: boolean; target: string; from: string; label: string };
 export type TimerState = { visible: boolean; duration: number; remaining: number; endAt: number | null; running: boolean; label: string; sound: boolean };
 export type BoardState = { schemaVersion: 2; activeId: string; boards: Board[]; timer: TimerState };
@@ -126,7 +129,9 @@ export function validState(value:unknown):value is BoardState {
  if(new Set(v.boards.map(b=>b?.id)).size!==v.boards.length)return false;
  if(!v.boards.every(b=>b&&bounded(b.id,64)&&[...CORE_MODES,'custom'].includes(b.kind)&&bounded(b.name,12)&&bounded(b.title,40)&&bounded(b.subtitle,20)&&bounded(b.note,100)&&['blue','sage','rose'].includes(b.theme)&&typeof b.scheduleOn==='boolean'&&Array.isArray(b.tasks)&&b.tasks.length<=30&&b.tasks.every(t=>t&&bounded(t.id,64)&&bounded(t.text,100)&&bounded(t.emphasis,30))&&validRows(b.schedule,8,true)&&(!b.exam||validExam(b.exam))&&(b.kind!=='exam'||!!b.exam)))return false;
  const validAuto=(a:unknown)=>{if(a===undefined)return true;const x=a as AutoCountdown;return !!x&&typeof x.on==='boolean'&&isTime(x.target)&&(x.from===''||isTime(x.from)&&minutes(x.from)<minutes(x.target))&&bounded(x.label,20);};
- if(!v.boards.every(b=>(b.timerBox===undefined||typeof b.timerBox==='boolean')&&validAuto(b.autoCountdown)))return false;
+ const ids=(x:unknown)=>Array.isArray(x)&&x.length<=60&&x.every(i=>bounded(i,64));
+ const validRetention=(r:unknown)=>{if(r===undefined)return true;const x=r as Retention;return !!x&&(x.mode==='checkin'||x.mode==='picked')&&ids(x.tasks)&&ids(x.morning)&&ids(x.homework);};
+ if(!v.boards.every(b=>(b.timerBox===undefined||typeof b.timerBox==='boolean')&&validAuto(b.autoCountdown)&&validRetention(b.retention)))return false;
  const t=v.timer;return !!t&&typeof t.visible==='boolean'&&typeof t.running==='boolean'&&typeof t.sound==='boolean'&&bounded(t.label,40)&&Number.isInteger(t.duration)&&t.duration>=1&&t.duration<=10800&&Number.isInteger(t.remaining)&&t.remaining>=0&&t.remaining<=10800&&(t.endAt===null||Number.isFinite(t.endAt))&&(!t.running||t.endAt!==null);
 }
 

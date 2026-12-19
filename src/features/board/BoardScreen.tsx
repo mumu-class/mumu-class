@@ -2,7 +2,7 @@ import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Bell,Clock3,Timer,Check,Sun,Users} from 'lucide-react';
 import {activeSchedule,autoCountdownStatus,examDays,examForNow,DEFAULT_TIMER_SECONDS,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type ScheduleItem} from './logic/board';
 import ExamScreen from './ExamScreen';
-export type WaitingList = {status:'unlinked'|'loading'|'ready'|'none'|'error';seats:number[]};
+export type WaitingList = {status:'unlinked'|'loading'|'ready'|'none'|'error';seats:number[];/** 勾選模式的說明，例：依勾選的 3 項 */rule?:string;emptyText?:string};
 /**
  * 任務字級自動填滿：從最大字級開始，逐步縮小到整份清單剛好放得下（不捲動、不翻頁）。
  * 老師要求任務字至少跟大標題（早修提醒，3.8cqw）一樣大、最好更大，但版面要舒服、不要過度滿版：最大 4.6cqw（約標題 1.2 倍），四周留白；補充說明（重點標籤、序號）與主字等比例（0.5 倍）。
@@ -41,7 +41,7 @@ function useFitTaskSize(count:number,deps:unknown[]){
  return {ref,...fit};
 }
 function WaitingPanel({data}:{data:WaitingList}){
- return <section className="waiting-card"><div className="card-heading"><h2><Users/>留班名單</h2></div><p className="waiting-description">一般任務尚未全部打卡</p>{data.status==='ready'?data.seats.length?<div className="seat-grid">{[...new Set(data.seats)].sort((a,b)=>a-b).map(n=><span key={n}>{String(n).padStart(2,'0')}</span>)}</div>:<div className="waiting-empty">全員完成</div>:<div className="waiting-unlinked"><Users/><strong>{data.status==='unlinked'?'尚未連結打卡牆':data.status==='loading'?'正在讀取名單':data.status==='none'?'目前沒有一般任務':'暫時無法讀取名單'}</strong><span>{data.status==='unlinked'?'連結完成後，自動顯示座號':data.status==='none'?'任務打卡新增任務後，會自動列出座號':'請稍後再確認'}</span></div>}<p className="waiting-rule">不含午間打卡</p></section>;
+ return <section className="waiting-card"><div className="card-heading"><h2><Users/>留班名單</h2></div><p className="waiting-description">{data.rule?`${data.rule}，任一項未完成`:'一般任務尚未全部打卡'}</p>{data.status==='ready'?data.seats.length?<div className="seat-grid">{[...new Set(data.seats)].sort((a,b)=>a-b).map(n=><span key={n}>{String(n).padStart(2,'0')}</span>)}</div>:<div className="waiting-empty">全員完成</div>:<div className="waiting-unlinked"><Users/><strong>{data.status==='unlinked'?'尚未連結打卡牆':data.status==='loading'?'正在讀取名單':data.status==='none'?(data.emptyText??'目前沒有一般任務'):'暫時無法讀取名單'}</strong><span>{data.status==='unlinked'?'連結完成後，自動顯示座號':data.status==='none'?(data.rule?'在看板編輯「留班名單」重新勾選':'任務打卡新增任務後，會自動列出座號'):'請稍後再確認'}</span></div>}<p className="waiting-rule">{data.rule?'只看老師勾選的項目':'不含午間打卡'}</p></section>;
 }
 /**
  * 時間行程全部顯示（不再只顯示 4 段）。字級自動填滿：先試一欄，放不下或字太小就分左右兩欄；

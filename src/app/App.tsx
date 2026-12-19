@@ -9,6 +9,7 @@ import { CheckinHistory } from "../features/checkin/CheckinHistory";
 import { CheckinMissing } from "../features/checkin/CheckinMissing";
 import { CheckinShell } from "../features/checkin/CheckinShell";
 import { NoonArchive } from "../features/checkin/NoonArchive";
+import { MorningBoard } from "../features/checkin/MorningBoard";
 import { NoonBoard } from "../features/checkin/NoonBoard";
 import { NoonHistory } from "../features/checkin/NoonHistory";
 import { NoonSummary } from "../features/checkin/NoonSummary";
@@ -74,6 +75,7 @@ export function App() {
               <Route path="/homework/history" element={<HomeworkHistory />} />
               <Route path="/checkin" element={<CheckinShell />}>
                 <Route index element={<CheckinBoard />} />
+                <Route path="morning" element={<MorningBoard />} />
                 <Route path="noon" element={<NoonBoard />} />
                 <Route path="noon/summary" element={<NoonSummary />} />
                 <Route path="noon/history" element={<NoonHistory />} />

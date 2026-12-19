@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useClassData} from '../../lib/classData';
 import {useRetentionList} from './retention';
+import {RetentionPicker} from './RetentionPicker';
 import './board.css';
 import {Sun,Bell,Coffee,Brush,Cookie,ClipboardList,Plus,Check,Cloud,CloudOff,Monitor,Expand,Pencil,Timer,Play,Pause,RotateCcw,X,ChevronUp,ChevronDown,Trash2,Copy,BookOpen,ExternalLink,Settings2,Volume2,VolumeX,ArrowLeft,Eye,EyeOff} from 'lucide-react';
 import BoardScreen from './BoardScreen';
@@ -16,7 +17,7 @@ function Workspace({readonly}:{readonly:boolean}){
   const {cls,students}=useClassData();
   const {state,status,error,conflict,update,refresh,resolve}=useBoard(cls.id,readonly,students.length);
   const offset=0;
-  const waitingList=useRetentionList(cls.id);
+  const waitingList=useRetentionList(cls.id,state?.boards.find(b=>b.kind==='break')?.retention);
   const [now,setNow]=useState(Date.now()),[projecting,setProjecting]=useState(false),[editor,setEditor]=useState(false),[editorTab,setEditorTab]=useState<'content'|'schedule'>('content');
   const [timerOpen,setTimerOpen]=useState(false),[minutes,setMinutes]=useState(DEFAULT_TIMER_SECONDS/60),[seconds,setSeconds]=useState(0),[previewTime,setPreviewTime]=useState(''),[previewDay,setPreviewDay]=useState(''),[sound,setSound]=useState(readAlarmPref);
   const [message,setMessage]=useState('');
@@ -107,7 +108,7 @@ function Workspace({readonly}:{readonly:boolean}){
         <button className="add-row" disabled={board.tasks.length>=30} onClick={()=>editBoard(b=>{b.tasks.push({id:uid(),text:'',emphasis:''});})}><Plus/>新增一項提醒</button>
         {board.tasks.length>6&&<p className="field-help">內容較多時會分頁，每 12 秒自動翻頁，讓投影文字保持清楚。</p>}
         <label className="field-label note-field">最下方的小提醒<textarea value={board.note} maxLength={100} rows={2} onChange={e=>editBoard(b=>{b.note=e.target.value;})}/></label>
-        <div className="board-management"><button className="text-button" disabled={state.boards.length>=30} onClick={()=>addBoard(true)}><Copy/>複製這個看板</button><button className="text-button danger" disabled={board.kind!=='custom'} onClick={removeBoard}><Trash2/>刪除看板</button></div>
+        {board.kind==='break'&&<RetentionPicker board={board} options={waitingList.options} edit={editBoard}/>}<div className="board-management"><button className="text-button" disabled={state.boards.length>=30} onClick={()=>addBoard(true)}><Copy/>複製這個看板</button><button className="text-button danger" disabled={board.kind!=='custom'} onClick={removeBoard}><Trash2/>刪除看板</button></div>
       </>:<>
         <div className="toggle-row"><div><h3>顯示時間行程</h3><p>依你設定的時間，目前進行的行程會自動亮起。</p></div><button role="switch" aria-checked={board.scheduleOn} aria-label="顯示時間行程" className={`switch ${board.scheduleOn?'on':''}`} onClick={()=>editBoard(b=>{b.scheduleOn=!b.scheduleOn;})}><span/></button></div>
         <p className="field-help">每個看板都可以設定自己的時間行程，請改成班上的實際作息。採臺灣時間；到結束時間就停止反白，空檔不會亮起。時間可以重疊（例如午餐時間內的社團加餐），重疊的行程會往右縮排，亮起最內層那一段。</p>

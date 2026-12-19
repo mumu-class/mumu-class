@@ -238,3 +238,15 @@ test("exam board: teacher picks which day to show before the exams, the real exa
   e.showDay = "deleted-day";
   assert.equal(examForNow(e, at("2026-12-19")).date, "2027-01-04", "選的那天被刪掉時回到最近的考試日");
 });
+
+test("課間留班名單勾選：沒設定與合法設定都能存，壞資料不能存", () => {
+  const s = initialState();
+  const br = s.boards.find((b) => b.kind === "break")!;
+  assert.equal(validState(s), true, "沒設定（原本的做法）");
+  br.retention = { mode: "picked", tasks: ["a"], morning: [], homework: ["b", "c"] };
+  assert.equal(validState(s), true);
+  (br.retention as unknown as { mode: string }).mode = "x";
+  assert.equal(validState(s), false);
+  br.retention = { mode: "picked", tasks: Array.from({ length: 61 }, (_, i) => String(i)), morning: [], homework: [] };
+  assert.equal(validState(s), false, "最多 60 項");
+});
