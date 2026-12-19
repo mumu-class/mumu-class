@@ -52,12 +52,12 @@ export function MorningBoard() {
       </div>
     );
   }
-  return <MorningToday day={day.data} students={students} teacher={teacher} m={m} />;
+  return <MorningToday day={day.data} students={students} teacher={teacher} m={m} freshBag={defaults.data?.items[0]?.detail} />;
 }
 
 type Mut = ReturnType<typeof useMorningMutations>;
 
-function MorningToday({ day, students, teacher, m }: { day: MorningDay; students: Student[]; teacher: boolean; m: Mut }) {
+function MorningToday({ day, students, teacher, m, freshBag }: { day: MorningDay; students: Student[]; teacher: boolean; m: Mut; freshBag?: string }) {
   const toast = useToast();
   const items = useMemo(() => sortItems(day.morning_items), [day.morning_items]);
   const done = useMemo(() => new Map(day.morning_marks.map((x) => [`${x.item_id}|${x.student_id}`, x])), [day.morning_marks]);
@@ -87,6 +87,12 @@ function MorningToday({ day, students, teacher, m }: { day: MorningDay; students
         <section className="card border-2 border-gold-soft p-4">
           <h3 className="text-lg font-black">🎒 {BAG_NAME}</h3>
           <p className="mt-1 whitespace-pre-line text-lg leading-relaxed">{bag.detail || "（規劃表今天沒有作業總覽）"}</p>
+          {teacher && !locked && freshBag !== undefined && freshBag !== bag.detail && (
+            <button type="button" className="btn mt-2 px-3! py-1! text-sm" disabled={m.update.isPending}
+              onClick={() => m.update.mutateAsync({ itemId: bag.id, name: bag.name, detail: freshBag }).then((r) => { if (isRejected(r)) toast(r.rejected); else toast("已依規劃表更新"); }, () => toast("沒有存到，請再試一次"))}>
+              規劃表有變動，重新帶入
+            </button>
+          )}
         </section>
       )}
 

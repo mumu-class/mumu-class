@@ -59,7 +59,7 @@ export function useRetentionList(classId: string, retention?: Retention): Waitin
   const hwOpen = (hw.data ?? []).filter((a) => a.status === "open" && pickH.has(a.id));
   const mItems = morning.data && morning.data.status === "open" ? morning.data.morning_items.filter((i) => pickM.has(i.id)) : [];
   const rule = `依勾選的 ${tasks.length + hwOpen.length + mItems.length} 項`;
-  if (tasks.length + hwOpen.length + mItems.length === 0) return { ...base, status: "none", seats: [], rule, emptyText: "勾選的項目都已結束，請重新勾選" };
+  if (tasks.length + hwOpen.length + mItems.length === 0) return { ...base, status: "none", seats: [], rule, emptyText: r.tasks.length + r.homework.length + r.morning.length ? "勾選的項目都已結束，請重新勾選" : "還沒有勾選項目" };
   const byId = new Map(students.map((s) => [s.id, s.student_no]));
   const seats = new Set<number>();
   missingByStudent(tasks).forEach((x) => seats.add(x.student_no));
