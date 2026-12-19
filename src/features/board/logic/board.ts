@@ -7,7 +7,8 @@ export const MODE_NAMES: Record<BoardKind,string> = {morning:'早修',break:'課
 export type ExamSubject = ScheduleItem & { expected: number; actual: number | null };
 /** 期考：第一天沿用 date／subjects（舊資料不用轉換），第二天起放在 moreDays；看板依今天日期自動顯示當天考程 */
 export type ExamDay = { id: string; date: string; subjects: ExamSubject[] };
-export type ExamConfig = { date: string; subjects: ExamSubject[]; moreDays?: ExamDay[] };
+export type ExamConfig = { date: string; subjects: ExamSubject[]; moreDays?: ExamDay[];
+  /** 不是考試日時投影要顯示哪一天（第幾天的 id）；考試當天一律自動顯示當天 */ showDay?: string };
 export const MAX_EXAM_DAYS = 5;
 export type Board = { id: string; kind: BoardKind; name: string; title: string; subtitle: string; tasks: Task[]; note: string; scheduleOn: boolean; schedule: ScheduleItem[]; theme: 'blue' | 'sage' | 'rose'; exam?: ExamConfig;
   /** 顯示倒數計時框（老師手動設定、按開始）；沒有行程時放在最右邊的窄直框 */ timerBox?: boolean;
@@ -114,6 +115,7 @@ const validRows=(rows:unknown,max:number,allowOverlap=false)=>Array.isArray(rows
 const validExamDay=(d:{date:string;subjects:ExamSubject[]})=>bounded(d.date,10)&&validDate(d.date)&&validRows(d.subjects,6)&&d.subjects.every(r=>Number.isInteger(r.expected)&&r.expected>=0&&r.expected<=99&&(r.actual===null||Number.isInteger(r.actual)&&r.actual>=0&&r.actual<=r.expected));
 function validExam(e:ExamConfig){
  if(!validExamDay(e))return false;
+ if(e.showDay!==undefined&&!bounded(e.showDay,64))return false;
  if(e.moreDays===undefined)return true;
  if(!Array.isArray(e.moreDays)||e.moreDays.length>MAX_EXAM_DAYS-1||!e.moreDays.every(d=>d&&bounded(d.id,64)&&validExamDay(d)))return false;
  const dates=examDays(e).map(d=>d.date).filter(Boolean);return new Set(dates).size===dates.length;
@@ -162,14 +164,17 @@ export function examDays(exam:ExamConfig):ExamDay[]{
  return [{id:'day-1',date:exam.date,subjects:exam.subjects},...(exam.moreDays??[])];
 }
 /**
- * 看板要顯示哪一天：指定 dayId（老師試看）就用那天；否則今天有考試就用今天；
- * 沒有的話用接下來最近的考試日；都過了就顯示最後一天；日期都沒填就顯示第一天。
+ * 看板要顯示哪一天：指定 dayId（老師試看）就用那天；今天是考試日就一定顯示今天（避免忘記切換）；
+ * 不是考試日時用老師選的那一天（exam.showDay），沒選就用接下來最近的考試日；都過了就顯示最後一天；日期都沒填就顯示第一天。
  */
 export function examForNow(exam:ExamConfig,now:number,dayId?:string):{date:string;subjects:ExamSubject[]}{
  const days=examDays(exam);const pick=(d:ExamDay)=>({date:d.date,subjects:d.subjects});
  const chosen=dayId?days.find(d=>d.id===dayId):undefined;if(chosen)return pick(chosen);
  const today=taipeiDate(now);const dated=days.filter(d=>d.date).sort((a,b)=>a.date.localeCompare(b.date));
- return pick(dated.find(d=>d.date===today)??dated.find(d=>d.date>today)??dated.at(-1)??days[0]);
+ const todays=dated.find(d=>d.date===today);if(todays)return pick(todays);
+ // 不是考試日：老師在看板上選的那一天優先，沒選就顯示最近的考試日
+ const shown=exam.showDay?days.find(d=>d.id===exam.showDay):undefined;if(shown)return pick(shown);
+ return pick(dated.find(d=>d.date>today)??dated.at(-1)??days[0]);
 }
 /** 新增一天：複製前一天的考科與時間（人數保留應到、實到清空），日期預設為前一天的下一個上學日（週一～週五） */
 export function addExamDay(exam:ExamConfig):void{

@@ -223,3 +223,18 @@ test("prep board is added once after break for saved data, keeping everything el
   assert.equal(validState(next), true);
   assert.deepEqual(upgradeState(next), next, "再升級一次不會多出第二個預備鐘");
 });
+
+test("exam board: teacher picks which day to show before the exams, the real exam day always wins", () => {
+  const s = initialState(28);
+  const e = kind(s, "exam").exam!;
+  e.date = "2027-01-04"; addExamDay(e); addExamDay(e);
+  const days = examDays(e);
+  const at = (d: string) => Date.parse(`${d}T09:00:00+08:00`);
+  assert.equal(examForNow(e, at("2026-12-19")).date, "2027-01-04", "沒選時顯示最近的考試日");
+  e.showDay = days[2].id;
+  assert.equal(validState(s), true);
+  assert.equal(examForNow(e, at("2026-12-19")).date, "2027-01-06", "不是考試日時顯示老師選的那天");
+  assert.equal(examForNow(e, at("2027-01-05")).date, "2027-01-05", "考試當天一律顯示當天");
+  e.showDay = "deleted-day";
+  assert.equal(examForNow(e, at("2026-12-19")).date, "2027-01-04", "選的那天被刪掉時回到最近的考試日");
+});

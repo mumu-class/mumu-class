@@ -34,7 +34,7 @@ export function NoonSeatGrid({ students, items, mark, locked, onOpen }: {
   );
 }
 
-/** 跳出的個人打卡視窗：只顯示這位學生的任務。10 秒沒有操作自動關閉，避免下一位同學點到 */
+/** 跳出的個人打卡視窗：只顯示這位學生的任務。5 秒沒有操作自動關閉，避免下一位同學點到 */
 export function NoonPersonalPanel({ student, items, mark, locked, onTap, onUndo, onClose }: {
   student: NoonViewStudent;
   items: NoonViewItem[];
@@ -48,7 +48,7 @@ export function NoonPersonalPanel({ student, items, mark, locked, onTap, onUndo,
   // 這次在視窗裡打的卡：任務 → 事件編號，「復原」用；之前就打過的卡只能「取消」（要確認）
   const [session, setSession] = useState<Record<string, number>>({});
   const timer = useRef<number | undefined>(undefined);
-  const touch = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(onClose, 10_000); };
+  const touch = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(onClose, 5_000); };
   useEffect(() => { touch(); return () => window.clearTimeout(timer.current); }); // 每次畫面更新（打卡後）重新計時
 
   return (
@@ -91,7 +91,7 @@ export function NoonPersonalPanel({ student, items, mark, locked, onTap, onUndo,
             );
           })}
         </ul>
-        <p className="mt-3 text-center text-xs text-muted">10 秒沒有操作會自動關閉</p>
+        <p className="mt-3 text-center text-xs text-muted">5 秒沒有操作會自動關閉</p>
       </div>
     </div>
   );

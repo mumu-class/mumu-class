@@ -107,3 +107,11 @@
 .mumu-board .timer-tap-hint{font-size:calc(var(--screen-small,1.75cqw)*.8);opacity:.6;font-weight:600;letter-spacing:.04em}
 .mumu-board .screen-side.both .timer-tap-hint{position:absolute;right:1.4cqw;top:1cqw}
 .mumu-board .screen-side .timer-card{position:relative}
+
+/* 期考：投影顯示第幾天 */
+.mumu-board .exam-day-switch{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px;color:#55684f}
+.mumu-board .exam-day-switch>span{font-weight:700}
+.mumu-board .exam-day-switch button{border:1px solid #d7dfd0;background:#fff;border-radius:999px;padding:5px 12px;font-weight:650;color:#3f5d4a;cursor:pointer}
+.mumu-board .exam-day-switch button.selected{background:#315e55;border-color:#315e55;color:#fff}
+.mumu-board .exam-day-switch button:disabled{cursor:default;opacity:.75}
+.mumu-board .exam-day-switch small{color:#8b9682;font-size:12px}

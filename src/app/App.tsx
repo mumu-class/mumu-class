@@ -33,6 +33,7 @@ import { LogSearch } from "../features/studentlog/LogSearch";
 import { LogShell } from "../features/studentlog/LogShell";
 import { LogShortcuts } from "../features/studentlog/LogShortcuts";
 import { LogTrash } from "../features/studentlog/LogTrash";
+import { LogComment } from "../features/studentlog/LogComment";
 import { LogWeek } from "../features/studentlog/LogWeek";
 import { ClassGate, Layout } from "./Layout";
 import { Login } from "./Login";
@@ -90,6 +91,7 @@ export function App() {
                 <Route path="shortcuts" element={<LogShortcuts />} />
                 <Route path="export" element={<LogExport />} />
                 <Route path="trash" element={<LogTrash />} />
+                <Route path="comment" element={<LogComment />} />
               </Route>
               <Route path="/coins" element={<CoinsOverview />} />
               <Route path="/coins/new" element={<CoinsNew />} />

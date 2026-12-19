@@ -7,7 +7,7 @@ import {Sun,Bell,Coffee,Brush,Cookie,ClipboardList,Plus,Check,Cloud,CloudOff,Mon
 import BoardScreen from './BoardScreen';
 import ExamEditor from './ExamEditor';
 import {useBoard} from './api';
-import {uid,DEFAULT_TIMER_SECONDS,displayDuration,remainingSeconds,scheduleError,scheduleLayout,activeSchedule,minutes as toMinutes,CORE_MODES,MODE_NAMES,type Board,type BoardState} from './logic/board';
+import {uid,examDays,examForNow,taipeiDate,DEFAULT_TIMER_SECONDS,displayDuration,remainingSeconds,scheduleError,scheduleLayout,activeSchedule,minutes as toMinutes,CORE_MODES,MODE_NAMES,type Board,type BoardState} from './logic/board';
 /** 班級看板：老師工作區 /board，投影頁 /board/screen（不顯示編輯工具）。整頁包在 .mumu-board 內，樣式不影響其他頁面 */
 export function BoardPage({readonly=false}:{readonly?:boolean}){
   return <div className="mumu-board"><Workspace readonly={readonly}/></div>;
@@ -87,7 +87,11 @@ function Workspace({readonly}:{readonly:boolean}){
         {(error||conflict)&&<div className="sync-warning" role="alert">{conflict?<><span>另一台裝置已更新。請選擇要保留哪一份內容。</span><button onClick={()=>void resolve(false)}>使用已同步內容</button><button onClick={()=>void resolve(true)}>以這台內容覆蓋</button></>:<><span>目前尚未同步，修改已暫存在這台裝置。{error}</span><button onClick={()=>void refresh()}>重試連線</button></>}</div>}
         <div className="preview-label"><span><Monitor/>學生看到的畫面</span><span>1920×1080・主字 50pt／小字 25pt 起<span className="label-divider">·</span>點擊公告即可編輯</span></div>
         <div className="screen-wrap"><BoardScreen board={board} timer={state.timer} now={now} onEdit={()=>showEditor()} previewTime={previewTime} previewDay={previewDay} className={cls.name} waitingList={waitingList} onTimerTap={tapTimer}/></div>
-        <div className="bottom-toolbar"><div className="bottom-tools">{!isExam&&<button className={`tool-button ${timerOpen?'selected':''}`} onClick={()=>{setTimerOpen(!timerOpen);setEditor(false);}}><Timer/><span>倒數計時</span>{state.timer.visible&&<b>{displayDuration(remaining)}</b>}</button>}{!isExam&&!board.autoCountdown?.on&&<button className="tool-button" onClick={toggleTimerBox}>{timerShown?<EyeOff/>:<Eye/>}<span>{timerShown?'收起倒數框':'顯示倒數框'}</span></button>}{isExam&&<span className="exam-silent-label"><VolumeX/>期考全程無聲・依考程自動倒數</span>}{board.scheduleOn&&<button className="tool-button" onClick={()=>showEditor('schedule')}><Settings2/>調整行程</button>}<button className="tool-button" onClick={openSeparate}><ExternalLink/>另開投影視窗</button></div><span className="bottom-tip">修改自動儲存，投影同步更新</span></div>
+        <div className="bottom-toolbar"><div className="bottom-tools">{!isExam&&<button className={`tool-button ${timerOpen?'selected':''}`} onClick={()=>{setTimerOpen(!timerOpen);setEditor(false);}}><Timer/><span>倒數計時</span>{state.timer.visible&&<b>{displayDuration(remaining)}</b>}</button>}{!isExam&&!board.autoCountdown?.on&&<button className="tool-button" onClick={toggleTimerBox}>{timerShown?<EyeOff/>:<Eye/>}<span>{timerShown?'收起倒數框':'顯示倒數框'}</span></button>}{isExam&&<span className="exam-silent-label"><VolumeX/>期考全程無聲・依考程自動倒數</span>}{isExam&&board.exam&&examDays(board.exam).length>1&&(()=>{
+      // 投影顯示第幾天（老師回饋：設好三天但投影永遠是第一天）。考試當天會自動顯示當天，其他日子顯示這裡選的那天
+      const exam=board.exam;const days=examDays(exam);const shown=examForNow(exam,now);const today=taipeiDate(now);const isExamDay=days.some(d=>d.date===today);
+      return <div className="exam-day-switch" role="group" aria-label="投影顯示哪一天"><span>投影顯示</span>{days.map((d,i)=>{const on=d.date===shown.date&&d.subjects===shown.subjects;return <button key={d.id} className={on?'selected':''} aria-pressed={on} disabled={isExamDay} onClick={()=>editBoard(b=>{b.exam!.showDay=d.id;})}>第 {i+1} 天{d.date?` ${d.date.slice(5).replace('-','/')}`:''}{d.date===today?'（今天）':''}</button>;})}<small>{isExamDay?'今天是考試日，自動顯示當天':'考試當天會自動切換'}</small></div>;
+    })()}{board.scheduleOn&&<button className="tool-button" onClick={()=>showEditor('schedule')}><Settings2/>調整行程</button>}<button className="tool-button" onClick={openSeparate}><ExternalLink/>另開投影視窗</button></div><span className="bottom-tip">修改自動儲存，投影同步更新</span></div>
         <p className="workspace-note">今天的內容會保留，下次打開就能繼續使用。<span>MuMu Class · 班級看板</span></p>
       </main>
     </>}
