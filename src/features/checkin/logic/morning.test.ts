@@ -1,33 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { BAG_NAME, CONTACT_BOOK, defaultMorningItems, morningMissing, morningSources, type MorningDay } from "./morning";
+import { BAG_NAME, SUBMIT_NAME, defaultMorningItems, morningMissing, morningSchoolDay, type MorningDay } from "./morning";
 
 const sem = { start: "2026-12-14", end: "2026-12-25", holidays: {} as Record<string, string>, offDays: new Set<string>() };
 
-describe("早上打卡台預設項目", () => {
-  it("書包帶今天的作業總覽＋訂簽；繳交帶前一個上學日的作業（不含考試預告）", () => {
-    const values = {
-      "2026-12-18": { 國習: "L3", 數學: "習作p.20", 國複卷: "訂簽" },
-      "2026-12-21": { 甲本: "L4", 字詞考: "L4" },
-      "2026-12-22": { 社單元考: "3" },
-    };
-    const src = morningSources({ ...sem, values, today: "2026-12-21" });
-    expect(src.prevDate).toBe("2026-12-18");
-    const items = defaultMorningItems(src.today, src.prev);
-    expect(items[0].name).toBe(BAG_NAME);
-    expect(items[0].detail).toContain("甲本｜L4");
-    expect(items[0].detail).toContain("週二考社3單元考");
-    expect(items.filter((i) => i.kind === "submit").map((i) => i.name)).toEqual([CONTACT_BOOK, "國習 L3", "數學 習作p.20", "國複卷 訂簽"]);
+describe("早上打卡台", () => {
+  it("每天固定兩項，不帶入規劃表內容", () => {
+    expect(defaultMorningItems()).toEqual([{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: SUBMIT_NAME }]);
+    expect(SUBMIT_NAME).toBe("繳交聯絡簿＋作業");
   });
 
-  it("前一天是假日就往前找；學期第一天只有聯絡簿", () => {
-    const src = morningSources({ ...sem, holidays: { "2026-12-18": "假" }, values: { "2026-12-17": { 國習: "L2" } }, today: "2026-12-21" });
-    expect(src.prevDate).toBe("2026-12-17");
-    const first = morningSources({ ...sem, values: {}, today: "2026-12-14" });
-    expect(defaultMorningItems(first.today, first.prev).map((i) => i.name)).toEqual([BAG_NAME, CONTACT_BOOK]);
-  });
-
-  it("不在學期裡：isSchoolDay = null", () => {
-    expect(morningSources({ ...sem, values: {}, today: "2027-01-05" }).isSchoolDay).toBeNull();
+  it("用規劃表判斷是不是上學日", () => {
+    expect(morningSchoolDay({ ...sem, today: "2026-12-21" })).toBe(true);
+    expect(morningSchoolDay({ ...sem, today: "2026-12-19" })).toBeNull(); // 週末不在規劃表上：不自動建立
+    expect(morningSchoolDay({ ...sem, holidays: { "2026-12-21": "假" }, today: "2026-12-21" })).toBe(false);
+    expect(morningSchoolDay({ ...sem, today: "2027-01-05" })).toBeNull();
   });
 
   it("未完成名單不含請假的學生", () => {

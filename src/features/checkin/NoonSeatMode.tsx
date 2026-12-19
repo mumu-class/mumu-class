@@ -59,7 +59,7 @@ export function NoonPersonalPanel({ student, items, mark, locked, onTap, onUndo,
           <h2 className="text-2xl font-black"><span className="tabular-nums">{pad2(student.student_no)}</span> {student.name_zh}</h2>
           <button type="button" className="btn-primary px-5! py-3! text-lg" onClick={onClose}>完成</button>
         </div>
-        {locked && <p className="mb-3 text-sm font-bold text-orange-700">已過 17:00，只能查看，不能打卡。</p>}
+        {locked && <p className="mb-3 text-sm font-bold text-late-ink">已過 17:00，只能查看，不能打卡。</p>}
         <ul className="space-y-2">
           {items.map((it) => {
             const m = mark(it.template_id, student.student_id);
@@ -67,7 +67,7 @@ export function NoonPersonalPanel({ student, items, mark, locked, onTap, onUndo,
             const eventId = session[it.template_id];
             return (
               <li key={it.template_id} className={`flex items-center gap-3 rounded-xl border-2 p-3 ${
-                m.result === "ontime" ? "border-sage-soft bg-sage-soft" : m.result === "late" ? "border-orange-300 bg-orange-100" : "border-line bg-sheet"}`}>
+                m.result === "ontime" ? "border-sage-soft bg-sage-soft" : m.result === "late" ? "border-late-line bg-late-soft" : "border-line bg-sheet"}`}>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xl font-black">{it.name}</div>
                   <div className="text-sm font-bold text-muted">{it.deadline} 前完成</div>
@@ -78,7 +78,7 @@ export function NoonPersonalPanel({ student, items, mark, locked, onTap, onUndo,
                 ) : (
                   <div className="flex items-center gap-2">
                     <span aria-label={m.result === "late" ? "已完成（逾時）" : "已完成"}
-                      className={`flex h-14 w-14 items-center justify-center rounded-full text-3xl font-black text-white ${m.result === "late" ? "bg-orange-500" : "bg-sage"}`}>✓</span>
+                      className={`flex h-14 w-14 items-center justify-center rounded-full text-3xl font-black text-white ${m.result === "late" ? "bg-late" : "bg-sage"}`}>✓</span>
                     {!locked && (eventId ? (
                       <button type="button" className="btn px-4! py-3! text-base"
                         onClick={() => onUndo(it, eventId, () => setSession((s) => { const n = { ...s }; delete n[it.template_id]; return n; }))}>↶ 復原</button>

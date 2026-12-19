@@ -65,8 +65,9 @@ export function Layout() {
         <nav className="flex flex-col gap-1">
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} title={collapsed ? n.label : undefined} aria-label={collapsed ? n.label : undefined}
-              className={({ isActive }) => `rounded-lg py-2 font-bold ${collapsed ? "text-center text-lg" : "px-3"} ${isActive ? "bg-sage text-white" : "hover:bg-sage-soft"}`}>
-              {collapsed ? <NavIcon k={n.icon} /> : <span className="inline-flex items-center gap-2"><NavIcon k={n.icon} />{n.label}</span>}
+              className={({ isActive }) => `flex items-center rounded-xl font-bold ${collapsed ? "justify-center py-2" : "gap-3 px-3 py-2"} ${isActive ? "bg-sage-soft text-sage ring-1 ring-sage/40" : "hover:bg-sage-soft/60"}`}>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center"><NavIcon k={n.icon} size={collapsed ? 34 : 32} /></span>
+              {!collapsed && <span>{n.label}</span>}
             </NavLink>
           ))}
         </nav>
@@ -91,9 +92,11 @@ export function Layout() {
         {NAV.map((n) => (
           <NavLink key={n.to} to={n.to}
             aria-label={n.label}
-            className={({ isActive }) => `flex min-w-0 flex-col items-center py-2 text-[11px] font-bold ${isActive ? "text-sage" : "text-muted"}`}>
-            <NavIcon k={n.icon} size={24} />
-            <span className="mt-1 whitespace-nowrap">{n.short}</span>
+            className={({ isActive }) => `flex min-w-0 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-bold ${isActive ? "text-sage" : "text-muted"}`}>
+            {({ isActive }) => (<>
+              <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${isActive ? "bg-sage-soft" : ""}`}><NavIcon k={n.icon} size={32} /></span>
+              <span className="whitespace-nowrap">{n.short}</span>
+            </>)}
           </NavLink>
         ))}
       </nav>

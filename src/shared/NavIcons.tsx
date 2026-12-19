@@ -4,10 +4,11 @@ import type { ReactNode, SVGProps } from "react";
  * 工作台選單的小圖示（老師需求：不要用系統表情符號，要清新可愛、像看板的小太陽）。
  * 全部是手繪風格的 SVG：圓角、柔和的粉彩填色、深灰綠描邊；不依賴字型，各平台看起來一樣。
  */
-const INK = "#3d4a3e";
+// 色系跟著工作台主視覺（index.css 的 sage／gold／rose／paper），只是填色略深一點讓小圖示看得清楚
+const INK = "#3f4a3f";
 const C = {
-  sage: "#9cc5a1", sageSoft: "#dcefd9", gold: "#f6c768", goldSoft: "#fdebbd", rose: "#f4a9a8", roseSoft: "#fde0df",
-  blue: "#9fc8ea", blueSoft: "#dcecfa", cream: "#fffaf0",
+  sage: "#a9c0a4", sageSoft: "#e7efe3", gold: "#e8c47e", goldSoft: "#f5ead2", rose: "#e6aea4", roseSoft: "#f8dfd8",
+  blue: "#b4c8cc", blueSoft: "#e3ecec", cream: "#fffdf9",
 };
 
 function Icon({ children, size = 22, title, ...rest }: { children: ReactNode; size?: number; title?: string } & SVGProps<SVGSVGElement>) {
@@ -42,7 +43,7 @@ export const PencilIcon = (p: { size?: number }) => (
 export const CheckIcon = (p: { size?: number }) => (
   <Icon {...p}>
     <rect x={3} y={4} width={16} height={16} rx={5} fill={C.sageSoft} />
-    <path d="M7.4 12.2 L10.4 15.2 L16 8.6" stroke="#4f8a5c" strokeWidth={2.2} />
+    <path d="M7.4 12.2 L10.4 15.2 L16 8.6" stroke="#5f7a5e" strokeWidth={2.2} />
     <path d="M19.8 2.6 L20.4 4 L21.8 4.6 L20.4 5.2 L19.8 6.6 L19.2 5.2 L17.8 4.6 L19.2 4 Z" fill={C.gold} strokeWidth={1} />
   </Icon>
 );

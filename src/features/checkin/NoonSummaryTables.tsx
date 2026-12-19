@@ -3,7 +3,7 @@ import { fmtRate } from "./logic/noon";
 
 const th = "p-2 whitespace-nowrap";
 // 逾時用橘色，旁邊一定有「逾時」字樣，不單靠顏色（設計 §7.3）
-const LATE = "text-orange-700";
+const LATE = "text-late-ink";
 
 function StatCard({ value, label, tone }: { value: string; label: string; tone: string }) {
   return (
