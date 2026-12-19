@@ -46,7 +46,7 @@ function NameButton({ student, mark, mode, onTap }: {
   const leave = student.on_leave;
   const look = leave ? "border-line bg-paper text-muted"
     : mark.result === "ontime" ? "border-sage-soft bg-sage-soft text-sage"
-    : mark.result === "late" ? "border-orange-300 bg-orange-100 text-orange-800" : "border-line bg-sheet";
+    : mark.result === "late" ? "border-late-line bg-late-soft text-late-ink" : "border-line bg-sheet";
   const symbol = leave ? "假" : mark.result === "ontime" ? "✓" : mark.result === "late" ? "逾" : null;
   const status = leave ? "請假" : STATUS_TEXT[mark.result];
   return (

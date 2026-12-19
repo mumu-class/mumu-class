@@ -6,8 +6,9 @@ import { useToast } from "../../shared/Toast";
 import { isRejected } from "./api";
 import { useClassroom } from "./classroom";
 import {
-  BAG_NAME, MORNING_DEADLINE, SUBMIT_GROUP, morningMissing, sortItems, type MorningDay, type MorningItem,
+  MORNING_DEADLINE, morningMissing, sortItems, type MorningDay, type MorningItem,
 } from "./logic/morning";
+import { defaultMorningItems } from "./logic/morning";
 import { morningToday, useMorningDay, useMorningDefaults, useMorningMutations, useMorningTransferCatchup } from "./morningApi";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -41,23 +42,22 @@ export function MorningBoard() {
     return (
       <div className="card p-6 text-center">
         <p className="text-lg font-bold">今天（{date}）還沒有早上打卡台。</p>
-        {defaults.error ? <p className="mt-2 text-sm text-muted">讀不到規劃表，會只放「{BAG_NAME}」與「聯絡簿」。</p>
-          : defaults.data?.isSchoolDay === false ? <p className="mt-2 text-sm text-muted">規劃表上今天不是上學日。</p> : null}
+        {defaults.data?.isSchoolDay === false && <p className="mt-2 text-sm text-muted">規劃表上今天不是上學日。</p>}
         {teacher ? (
           <button type="button" className="btn-primary mt-4" disabled={m.create.isPending || (!defaults.data && !defaults.error)}
-            onClick={() => m.create.mutate(defaults.data?.items ?? [{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: "聯絡簿" }])}>
+            onClick={() => m.create.mutate(defaultMorningItems())}>
             {m.create.isPending ? "建立中…" : "建立今天的早上打卡台"}
           </button>
         ) : <p className="mt-2 text-sm text-muted">請老師解鎖後建立。</p>}
       </div>
     );
   }
-  return <MorningToday day={day.data} students={students} teacher={teacher} m={m} freshBag={defaults.data?.items[0]?.detail} />;
+  return <MorningToday day={day.data} students={students} teacher={teacher} m={m} />;
 }
 
 type Mut = ReturnType<typeof useMorningMutations>;
 
-function MorningToday({ day, students, teacher, m, freshBag }: { day: MorningDay; students: Student[]; teacher: boolean; m: Mut; freshBag?: string }) {
+function MorningToday({ day, students, teacher, m }: { day: MorningDay; students: Student[]; teacher: boolean; m: Mut }) {
   const toast = useToast();
   const items = useMemo(() => sortItems(day.morning_items), [day.morning_items]);
   const done = useMemo(() => new Map(day.morning_marks.map((x) => [`${x.item_id}|${x.student_id}`, x])), [day.morning_marks]);
@@ -66,7 +66,6 @@ function MorningToday({ day, students, teacher, m, freshBag }: { day: MorningDay
   const [pendingCancel, setPendingCancel] = useState<{ item: MorningItem; s: Student } | null>(null);
   const locked = day.status !== "open";
   const deadline = items[0]?.deadline ? hhmm(items[0].deadline) : MORNING_DEADLINE;
-  const bag = items.find((i) => i.kind === "bag");
 
   const tap = async (item: MorningItem, s: Student, isDone: boolean, onOk?: () => void) => {
     const r = await m.setDone.mutateAsync({ itemId: item.id, studentId: s.id, done: !isDone }).catch(() => null);
@@ -82,19 +81,6 @@ function MorningToday({ day, students, teacher, m, freshBag }: { day: MorningDay
         <span className="font-bold text-muted">{day.date}・{deadline} 前完成算準時</span>
         {locked && <span className="chip">已過 17:00，已記到作業小管家</span>}
       </div>
-
-      {bag && (
-        <section className="card border-2 border-gold-soft p-4">
-          <h3 className="text-lg font-black">🎒 {BAG_NAME}</h3>
-          <p className="mt-1 whitespace-pre-line text-lg leading-relaxed">{bag.detail || "（規劃表今天沒有作業總覽）"}</p>
-          {teacher && !locked && freshBag !== undefined && freshBag !== bag.detail && (
-            <button type="button" className="btn mt-2 px-3! py-1! text-sm" disabled={m.update.isPending}
-              onClick={() => m.update.mutateAsync({ itemId: bag.id, name: bag.name, detail: freshBag }).then((r) => { if (isRejected(r)) toast(r.rejected); else toast("已依規劃表更新"); }, () => toast("沒有存到，請再試一次"))}>
-              規劃表有變動，重新帶入
-            </button>
-          )}
-        </section>
-      )}
 
       <MorningSeatGrid students={students} items={items} done={done} leave={leave} onOpen={setOpen} />
 
@@ -140,7 +126,7 @@ function MorningSeatGrid({ students, items, done, leave, onOpen }: {
           <button key={s.id} type="button" disabled={onLeave} onClick={() => onOpen(s)}
             aria-label={`${s.student_no} ${s.name_zh}${onLeave ? "，請假" : `，完成 ${n} 項，共 ${items.length} 項`}`}
             className={`flex h-24 touch-manipulation flex-col items-center justify-center rounded-xl border-2 text-center font-black transition active:scale-95 disabled:opacity-50 ${
-              onLeave ? "border-line bg-paper text-muted" : all ? (late ? "border-orange-300 bg-orange-100 text-orange-800" : "border-sage-soft bg-sage-soft text-sage") : "border-line bg-sheet text-ink"}`}>
+              onLeave ? "border-line bg-paper text-muted" : all ? (late ? "border-late-line bg-late-soft text-late-ink" : "border-sage-soft bg-sage-soft text-sage") : "border-line bg-sheet text-ink"}`}>
             <span className="text-3xl leading-none tabular-nums">{pad2(s.student_no)}</span>
             <span className="mt-1 max-w-full truncate px-1 text-sm font-bold">{s.name_zh}</span>
             <span className="text-[11px] font-bold text-muted tabular-nums">{onLeave ? "請假" : all ? "全部完成" : `${n}/${items.length}`}</span>
@@ -163,8 +149,7 @@ function MorningPanel({ student, items, done, locked, onTap, onClose }: {
   const touch = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(onClose, 5_000); };
   useEffect(() => { touch(); return () => window.clearTimeout(timer.current); });
   const groups: [string, MorningItem[]][] = [
-    [BAG_NAME, items.filter((i) => i.kind === "bag")],
-    [SUBMIT_GROUP, items.filter((i) => i.kind === "submit")],
+    ["每天固定", items.filter((i) => i.kind !== "extra")],
     ["今天加做", items.filter((i) => i.kind === "extra")],
   ];
   return (
@@ -175,18 +160,18 @@ function MorningPanel({ student, items, done, locked, onTap, onClose }: {
           <h2 className="text-2xl font-black"><span className="tabular-nums">{pad2(student.student_no)}</span> {student.name_zh}</h2>
           <button type="button" className="btn-primary px-5! py-3! text-lg" onClick={onClose}>完成</button>
         </div>
-        {locked && <p className="mb-2 text-sm font-bold text-orange-700">已過 17:00，只能查看。</p>}
+        {locked && <p className="mb-2 text-sm font-bold text-late-ink">已過 17:00，只能查看。</p>}
         <div className="-mx-1 space-y-3 overflow-y-auto px-1" onScroll={touch}>
           {groups.filter(([, list]) => list.length).map(([title, list]) => (
             <section key={title}>
-              {title !== BAG_NAME && <h3 className="mb-1 text-sm font-black text-muted">{title}</h3>}
+              <h3 className="mb-1 text-sm font-black text-muted">{title}</h3>
               <ul className="space-y-2">
                 {list.map((it) => {
                   const mk = done.get(`${it.id}|${student.id}`);
                   const mine = session.has(it.id);
                   return (
                     <li key={it.id} className={`flex items-center gap-3 rounded-xl border-2 p-3 ${
-                      mk?.result === "ontime" ? "border-sage-soft bg-sage-soft" : mk?.result === "late" ? "border-orange-300 bg-orange-100" : "border-line bg-sheet"}`}>
+                      mk?.result === "ontime" ? "border-sage-soft bg-sage-soft" : mk?.result === "late" ? "border-late-line bg-late-soft" : "border-line bg-sheet"}`}>
                       <div className="min-w-0 flex-1">
                         <div className="text-xl font-black break-words">{it.name}</div>
                         {it.kind === "extra" && it.detail && <div className="text-sm font-bold text-muted">{it.detail}</div>}
@@ -197,7 +182,7 @@ function MorningPanel({ student, items, done, locked, onTap, onClose }: {
                       ) : (
                         <div className="flex items-center gap-2">
                           <span aria-label={mk.result === "late" ? "已完成（逾時）" : "已完成"}
-                            className={`flex h-14 w-14 items-center justify-center rounded-full text-3xl font-black text-white ${mk.result === "late" ? "bg-orange-500" : "bg-sage"}`}>✓</span>
+                            className={`flex h-14 w-14 items-center justify-center rounded-full text-3xl font-black text-white ${mk.result === "late" ? "bg-late" : "bg-sage"}`}>✓</span>
                           {!locked && (mine ? (
                             <button type="button" className="btn px-4! py-3! text-base"
                               onClick={() => onTap(it, true, () => setSession((s) => { const n = new Set(s); n.delete(it.id); return n; }))}>↶ 復原</button>
@@ -229,7 +214,6 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", detail: "" });
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
-  const [submitName, setSubmitName] = useState("");
   const [pick, setPick] = useState("");
   const [extraNote, setExtraNote] = useState("");
   const [typed, setTyped] = useState("");
@@ -272,7 +256,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
                   {editing === it.id ? (
                     <div className="space-y-2">
                       <input className="input" maxLength={60} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} aria-label="名稱" />
-                      {it.kind !== "submit" && <textarea className="input" rows={it.kind === "bag" ? 3 : 1} maxLength={600} value={draft.detail}
+                      {it.kind === "extra" && <textarea className="input" rows={1} maxLength={600} value={draft.detail}
                         onChange={(e) => setDraft({ ...draft, detail: e.target.value })} aria-label="內容" />}
                       <div className="flex gap-2">
                         <button type="button" className="btn-primary" disabled={!draft.name.trim() || m.update.isPending}
@@ -282,10 +266,10 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="chip">{it.kind === "bag" ? "書包" : it.kind === "submit" ? "繳交" : "加做"}</span>
+                      <span className={it.kind === "extra" ? "chip" : "chip-on"}>{it.kind === "extra" ? "加做" : "固定"}</span>
                       <span className="min-w-0 flex-1 font-bold">{it.name}{it.kind === "extra" && it.homework_item_id === null && <span className="ml-1 text-xs text-muted">（自己打的）</span>}</span>
                       <button type="button" className="btn px-3! py-1! text-sm" onClick={() => { setEditing(it.id); setDraft({ name: it.name, detail: it.detail }); }}>修改</button>
-                      {it.kind !== "bag" && (confirmDel === it.id ? (
+                      {it.kind === "extra" && (confirmDel === it.id ? (
                         <>
                           <button type="button" className="btn-primary bg-rose-ink px-3! py-1! text-sm" disabled={m.discard.isPending}
                             onClick={() => m.discard.mutateAsync(it.id).then((r) => { result(r, `已清除「${it.name}」（沒有封存）`); setConfirmDel(null); }, fail)}>確定清除</button>
@@ -301,15 +285,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
             </ul>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <h4 className="font-black">加一項要繳交的</h4>
-              <div className="mt-1 flex gap-2">
-                <input className="input" maxLength={60} placeholder="例：國習 L4" value={submitName} onChange={(e) => setSubmitName(e.target.value)} />
-                <button type="button" className="btn-primary shrink-0" disabled={!submitName.trim() || m.add.isPending}
-                  onClick={() => m.add.mutateAsync({ dayId: day.id, kind: "submit", name: submitName.trim() }).then((r) => { result(r, "已加入"); setSubmitName(""); }, fail)}>加入</button>
-              </div>
-            </div>
+          <div>
             <div>
               <h4 className="font-black">今天加做（訂正、寫東西…）</h4>
               <p className="text-xs text-muted">先從作業清單選；17:00 還沒完成的會記到作業小管家（缺交）</p>

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useClassData } from "../../lib/classData";
-import { useColumns, useEntries, useHolidays, useOffDays, useSemester } from "../planner/api";
+import { useHolidays, useOffDays, useSemester } from "../planner/api";
 import { taipeiToday } from "../planner/logic/semesters";
 import { callRpc, isRejected } from "./api";
 import { must, supabase } from "../../lib/supabase";
-import { defaultMorningItems, morningSources, plannerValues, type MorningDay, type NewMorningItem } from "./logic/morning";
+import { defaultMorningItems, morningSchoolDay, type MorningDay, type NewMorningItem } from "./logic/morning";
 
 const DAY_COLS = "id,class_id,date,status,transferred_at,transfer_summary,"
   + "morning_items(id,day_id,kind,name,detail,homework_item_id,deadline,sort_order),"
@@ -31,24 +31,21 @@ export function useMorningDay(classId: string, date: string, live = false) {
   });
 }
 
-/** 規劃表推算的預設項目（今天的作業總覽→書包，前一個上學日的作業→繳交）。只讀 */
+/** 今天要建立的固定兩項，以及規劃表上今天是不是上學日（只讀規劃表，用來決定要不要自動建立） */
 export function useMorningDefaults(classId: string, date: string) {
   const sem = useSemester(classId);
-  const cols = useColumns();
   const hol = useHolidays();
   const off = useOffDays(sem.data?.id);
-  const ent = useEntries(sem.data?.id);
-  const ready = !!(sem.data && cols.data && hol.data && off.data && ent.data);
-  const error = sem.error || cols.error || hol.error || off.error || ent.error;
+  // 沒有學期資料時仍然可以建立（isSchoolDay = null，由老師按按鈕）
+  const noSem = sem.isSuccess && !sem.data;
+  const ready = noSem || !!(sem.data && hol.data && off.data);
+  const error = sem.error || hol.error || off.error;
   const out = useMemo(() => {
     if (!ready) return null;
-    const colKey = new Map(cols.data!.map((c) => [c.id, c.key]));
-    const src = morningSources({
-      start: sem.data!.start_date, end: sem.data!.end_date, holidays: hol.data!,
-      offDays: new Set(off.data!.map((o) => o.date)), values: plannerValues(ent.data!, colKey), today: date,
-    });
-    return { ...src, items: defaultMorningItems(src.today, src.prev) };
-  }, [ready, cols.data, sem.data, hol.data, off.data, ent.data, date]);
+    if (!sem.data) return { isSchoolDay: null, items: defaultMorningItems() };
+    const isSchoolDay = morningSchoolDay({ start: sem.data!.start_date, end: sem.data!.end_date, holidays: hol.data!, offDays: new Set(off.data!.map((o) => o.date)), today: date });
+    return { isSchoolDay, items: defaultMorningItems() };
+  }, [ready, sem.data, hol.data, off.data, date]);
   return { data: out, error, ready };
 }
 

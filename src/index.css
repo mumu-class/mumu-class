@@ -12,6 +12,11 @@
   --color-rose-ink: #94483f;
   --color-gold-soft: #f5ead2;
   --color-gold-ink: #6f5520;
+  /* 逾時（午間、早上打卡台）：與主色系相配的柔和奶茶色 */
+  --color-late-soft: #f3e3d0;
+  --color-late-line: #e2c4a3;
+  --color-late: #c08a57;
+  --color-late-ink: #85582c;
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
 }
 

@@ -51,7 +51,7 @@ function DayCard({ day, canTeach, open, onToggle }: { day: NoonDayRow; canTeach:
         <div>
           <h2 className="text-xl font-black">{day.date} 中午任務紀錄</h2>
           <p className="mt-1 text-muted">
-            {o.students - o.leave_students} 位學生・{o.items} 項任務・準時 {fmtRate(o.ontime, o.total)}・<span className="text-orange-700">逾時 {fmtRate(o.late, o.total)}</span>
+            {o.students - o.leave_students} 位學生・{o.items} 項任務・準時 {fmtRate(o.ontime, o.total)}・<span className="text-late-ink">逾時 {fmtRate(o.late, o.total)}</span>
             {o.leave_students > 0 && `・請假 ${o.leave_students} 位`}
           </p>
         </div>
@@ -60,7 +60,7 @@ function DayCard({ day, canTeach, open, onToggle }: { day: NoonDayRow; canTeach:
           <Link className="btn" to={`/checkin/noon/summary?date=${day.date}`}>查看每日結算</Link>
         </span>
       </div>
-      <p className={`mt-2 text-sm ${catchup ? "font-bold text-orange-700" : "text-muted"}`}>
+      <p className={`mt-2 text-sm ${catchup ? "font-bold text-late-ink" : "text-muted"}`}>
         排定封存 {day.date} {fmtTime(day.scheduled_archive_at)}
         <span className="mx-2">｜</span>
         {catchup ? `於 ${fmtDateTime(day.archived_at!)} 開啟時補封存` : `實際執行 ${fmtDateTime(day.archived_at!)}`}

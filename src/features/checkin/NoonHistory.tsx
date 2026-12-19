@@ -12,7 +12,7 @@ import { fetchNoonStudentHistory, useNoonArchiveCatchup, useNoonDay, useNoonDays
 
 type Status = "ontime" | "late" | "pending" | "leave";
 const STATUS_TEXT: Record<Status, string> = { ontime: "準時完成", late: "逾時完成", pending: "未完成", leave: "請假" };
-const STATUS_LOOK: Record<Status, string> = { ontime: "text-sage", late: "text-orange-700", pending: "text-rose-ink", leave: "text-muted" };
+const STATUS_LOOK: Record<Status, string> = { ontime: "text-sage", late: "text-late-ink", pending: "text-rose-ink", leave: "text-muted" };
 
 /** 學生歷程（中午，M07）：某一天各項任務的狀態與打卡時間，下面是完整的操作歷程。網址 ?student=…&date=… */
 export function NoonHistory() {
@@ -77,7 +77,7 @@ export function NoonHistory() {
             {stat.on_leave ? <span className="text-xl font-bold text-muted">這天請假，不計算比率</span> : (
               <>
                 <span className="text-xl font-bold text-sage">準時 {fmtRate(stat.ontime, total)}　{stat.ontime} / {total}</span>
-                <span className="text-xl font-bold text-orange-700">逾時 {fmtRate(stat.late, total)}　{stat.late} / {total}</span>
+                <span className="text-xl font-bold text-late-ink">逾時 {fmtRate(stat.late, total)}　{stat.late} / {total}</span>
                 <span className="text-muted">未完成 {stat.pending} 項・總完成率 {fmtRate(stat.ontime + stat.late, total)}</span>
               </>
             )}
