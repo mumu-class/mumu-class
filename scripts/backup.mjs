@@ -11,6 +11,7 @@ const TABLES = ["classes", "students", "homework_items", "homework_assignments",
   "seating_layouts", "seat_assignments", "semesters", "semester_off_days", "planner_columns", "planner_entries",
   "checkin_settings", "checkin_batches", "checkin_tasks", "checkin_task_marks", "checkin_events",
   "noon_items", "noon_days", "noon_day_items", "noon_day_students", "noon_marks",
+  "morning_days", "morning_items", "morning_marks", "morning_leaves", "board_states",
   "student_log_batches", "student_logs", "student_log_shortcuts", "holidays", "audit_log"];
 const PAGE = 1000;
 // 分頁要依唯一鍵排序，否則每頁的順序不保證一致；沒列出的表用 id
@@ -18,6 +19,7 @@ const KEYS = {
   holidays: ["date"], homework_checks: ["assignment_id", "student_id"], seat_assignments: ["layout_id", "row", "col"],
   checkin_settings: ["class_id"], checkin_task_marks: ["task_id", "student_id"],
   noon_day_students: ["day_id", "student_id"], noon_marks: ["day_item_id", "student_id"],
+  morning_marks: ["item_id", "student_id"], morning_leaves: ["day_id", "student_id"], board_states: ["class_id"],
 };
 
 const out = { exported_at: new Date().toISOString() };

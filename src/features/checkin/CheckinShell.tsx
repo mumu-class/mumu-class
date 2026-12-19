@@ -23,18 +23,28 @@ const NOON_TABS = [
   { to: "/checkin/noon/archive", label: "每日封存" },
 ];
 
-/** 目前在哪個系列：/checkin/noon 開頭是中午時段，其餘是一般任務 */
-const useIsNoon = () => useLocation().pathname.startsWith("/checkin/noon");
+const MORNING_TABS = [{ to: "/checkin/morning", label: "早上打卡台", end: true }];
+
+/** 目前在哪個系列：/checkin/noon 開頭是中午時段、/checkin/morning 是早上時段，其餘是一般任務 */
+type Series = "task" | "noon" | "morning";
+const useSeries = (): Series => {
+  const p = useLocation().pathname;
+  return p.startsWith("/checkin/noon") ? "noon" : p.startsWith("/checkin/morning") ? "morning" : "task";
+};
+const useIsNoon = () => useSeries() === "noon";
+const SERIES_PATH: Record<Series, string> = { task: "/checkin", noon: "/checkin/noon", morning: "/checkin/morning" };
+const SERIES_TABS: Record<Series, typeof TABS> = { task: TABS, noon: NOON_TABS, morning: MORNING_TABS };
 
 /** 系列切換（任務打卡｜中午時段）。教室模式的標題列用 compact 縮小，讓一列放得下 */
 function SeriesSwitch({ compact = false }: { compact?: boolean }) {
-  const noon = useIsNoon();
+  const series = useSeries();
   const base = compact ? "px-2.5 py-1 text-xs" : "px-4 py-1.5 text-sm";
   const seg = (on: boolean) => `${base} rounded-full font-bold whitespace-nowrap ${on ? "bg-ink text-sheet" : "text-muted"}`;
   return (
     <nav aria-label="任務系列" className="inline-flex shrink-0 gap-0.5 rounded-full border border-line bg-paper p-0.5">
-      <Link to="/checkin" aria-current={noon ? undefined : "page"} className={seg(!noon)}>任務打卡</Link>
-      <Link to="/checkin/noon" aria-current={noon ? "page" : undefined} className={seg(noon)}>中午時段</Link>
+      <Link to="/checkin/morning" aria-current={series === "morning" ? "page" : undefined} className={seg(series === "morning")}>早上時段</Link>
+      <Link to="/checkin" aria-current={series === "task" ? "page" : undefined} className={seg(series === "task")}>任務打卡</Link>
+      <Link to="/checkin/noon" aria-current={series === "noon" ? "page" : undefined} className={seg(series === "noon")}>中午時段</Link>
     </nav>
   );
 }
@@ -43,6 +53,7 @@ function SeriesSwitch({ compact = false }: { compact?: boolean }) {
 export function CheckinShell() {
   const { classroom } = useClassroom();
   const noon = useIsNoon();
+  const series = useSeries();
   if (classroom) {
     return (
       <>
@@ -54,10 +65,10 @@ export function CheckinShell() {
   return (
     <>
       <PageTitle right={<div className="flex items-center gap-3">{noon && <NoonClock className="text-xl" />}<EnterClassroom /></div>}>
-        {noon ? "任務打卡・中午時段" : "任務打卡"}
+        {noon ? "任務打卡・中午時段" : series === "morning" ? "任務打卡・早上時段" : "任務打卡"}
       </PageTitle>
       <div className="mb-3"><SeriesSwitch /></div>
-      <SubTabs tabs={noon ? NOON_TABS : TABS} />
+      <SubTabs tabs={SERIES_TABS[series]} />
       <Outlet />
     </>
   );
@@ -71,7 +82,7 @@ function EnterClassroom() {
   const settings = useCheckinSettings(cls.id);
   const { enter } = useClassroom();
   const navigate = useNavigate();
-  const noon = useIsNoon();
+  const series = useSeries();
   const toast = useToast();
   const hasPin = !!settings.data?.pin_hash;
   return (
@@ -79,7 +90,7 @@ function EnterClassroom() {
       {settings.data !== undefined && !hasPin && <Link to="/settings" className="text-sm text-muted underline">先到設定頁設定 PIN</Link>}
       <button type="button" className="btn-primary" disabled={!hasPin} onClick={() => {
         enter();
-        navigate(noon ? "/checkin/noon" : "/checkin");
+        navigate(SERIES_PATH[series]);
         if (!isStandalone()) toast("建議把網站「加入主畫面」，用全螢幕開啟");
       }}>進入教室模式</button>
     </div>
@@ -93,6 +104,7 @@ function ClassroomBar() {
   const { unlocked, unlock, lock, exit } = useClassroom();
   const navigate = useNavigate();
   const noon = useIsNoon();
+  const series = useSeries();
   const [askPin, setAskPin] = useState(false);
   // 中午系列多了切換與時鐘，標題列的按鈕與分頁都縮小一點，保持一列（≤ 56pt）
   const small = "px-2.5! py-1! text-xs!";
@@ -102,7 +114,7 @@ function ClassroomBar() {
       <span className="shrink-0 font-black">✅ 任務打卡</span>
       <SeriesSwitch compact />
       <nav className="flex gap-1">
-        {(noon ? NOON_TABS : TABS).map((t) => (
+        {SERIES_TABS[series].map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `${isActive ? "chip-on" : "chip"} ${small}`}>{t.label}</NavLink>
         ))}
       </nav>

@@ -9,6 +9,7 @@ import { CheckinHistory } from "../features/checkin/CheckinHistory";
 import { CheckinMissing } from "../features/checkin/CheckinMissing";
 import { CheckinShell } from "../features/checkin/CheckinShell";
 import { NoonArchive } from "../features/checkin/NoonArchive";
+import { MorningBoard } from "../features/checkin/MorningBoard";
 import { NoonBoard } from "../features/checkin/NoonBoard";
 import { NoonHistory } from "../features/checkin/NoonHistory";
 import { NoonSummary } from "../features/checkin/NoonSummary";
@@ -24,6 +25,7 @@ import { PlannerPage } from "../features/planner/PlannerPage";
 import { SettingsPage } from "../features/roster/SettingsPage";
 import { SeatingPage } from "../features/seating/SeatingPage";
 import { SeatingPrint } from "../features/seating/SeatingPrint";
+import { SeatingShow } from "../features/seating/SeatingShow";
 import { LogDaily } from "../features/studentlog/LogDaily";
 import { LogExport } from "../features/studentlog/LogExport";
 import { LogNew } from "../features/studentlog/LogNew";
@@ -32,6 +34,7 @@ import { LogSearch } from "../features/studentlog/LogSearch";
 import { LogShell } from "../features/studentlog/LogShell";
 import { LogShortcuts } from "../features/studentlog/LogShortcuts";
 import { LogTrash } from "../features/studentlog/LogTrash";
+import { LogComment } from "../features/studentlog/LogComment";
 import { LogWeek } from "../features/studentlog/LogWeek";
 import { ClassGate, Layout } from "./Layout";
 import { Login } from "./Login";
@@ -63,6 +66,7 @@ export function App() {
         <ClassroomGuard>
           <Routes>
             <Route path="/seating/:layoutId/print" element={<SeatingPrint />} />
+            <Route path="/seating/:layoutId/show" element={<SeatingShow />} />
             <Route path="/board" element={<BoardPage />} />
             <Route path="/board/screen" element={<BoardPage readonly />} />
             <Route element={<Layout />}>
@@ -71,6 +75,7 @@ export function App() {
               <Route path="/homework/history" element={<HomeworkHistory />} />
               <Route path="/checkin" element={<CheckinShell />}>
                 <Route index element={<CheckinBoard />} />
+                <Route path="morning" element={<MorningBoard />} />
                 <Route path="noon" element={<NoonBoard />} />
                 <Route path="noon/summary" element={<NoonSummary />} />
                 <Route path="noon/history" element={<NoonHistory />} />
@@ -88,6 +93,7 @@ export function App() {
                 <Route path="shortcuts" element={<LogShortcuts />} />
                 <Route path="export" element={<LogExport />} />
                 <Route path="trash" element={<LogTrash />} />
+                <Route path="comment" element={<LogComment />} />
               </Route>
               <Route path="/coins" element={<CoinsOverview />} />
               <Route path="/coins/new" element={<CoinsNew />} />

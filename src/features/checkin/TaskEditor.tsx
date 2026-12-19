@@ -3,7 +3,7 @@ import { useClassData } from "../../lib/classData";
 import type { CheckinTask } from "../../lib/types";
 import { Dialog } from "../../shared/Dialog";
 import { useToast } from "../../shared/Toast";
-import { isRejected, useArchiveTasks, useCreateTask, useSetExempt, useUpdateTask } from "./api";
+import { isRejected, useArchiveTasks, useCreateTask, useDiscardTask, useSetExempt, useUpdateTask } from "./api";
 import { visibleMarks } from "./logic/stats";
 import { taipeiToday } from "./logic/time";
 
@@ -15,11 +15,13 @@ export function TaskEditor({ slot, task, onClose }: { slot: number; task?: Check
   const update = useUpdateTask(cls.id);
   const setExempt = useSetExempt(cls.id);
   const archive = useArchiveTasks();
+  const discard = useDiscardTask();
   const [name, setName] = useState(task?.name ?? "");
   const [taskDate, setTaskDate] = useState(task?.task_date ?? taipeiToday());
   const [dueDate, setDueDate] = useState(task?.due_date ?? "");
   const [note, setNote] = useState(task?.note ?? "");
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   function save() {
     const fields = { name: name.trim(), task_date: taskDate, due_date: dueDate || null, note: note.trim() };
@@ -41,6 +43,14 @@ export function TaskEditor({ slot, task, onClose }: { slot: number; task?: Check
         toast(`已封存「${task.name}」，可在「封存紀錄」查看`);
         onClose();
       },
+    });
+  }
+
+  function discardOne() {
+    if (!task) return;
+    discard.mutate(task.id, {
+      onSuccess: (r) => { if (isRejected(r)) { toast(r.rejected); return; } toast(`已清除「${task.name}」（沒有封存）`); onClose(); },
+      onError: () => toast("清除失敗，請再試一次"),
     });
   }
 
@@ -94,8 +104,24 @@ export function TaskEditor({ slot, task, onClose }: { slot: number; task?: Check
                 </div>
               </div>
             ) : (
-              <button type="button" className="btn w-full" onClick={() => setConfirmArchive(true)}>封存這一項</button>
+              <button type="button" className="btn w-full" onClick={() => { setConfirmArchive(true); setConfirmDiscard(false); }}>封存這一項</button>
             )}
+            {/* 打錯的任務直接清除：不會出現在封存紀錄，所有學生在這一項的打卡一起清掉 */}
+            <div className="mt-3">
+              {confirmDiscard ? (
+                <div className="space-y-2 rounded-lg bg-rose p-3">
+                  <p className="text-sm text-rose-ink">確定要清除「{task.name}」嗎？這一項不會封存，全班在這一項的打卡紀錄都會一起刪除，這一格會清空。</p>
+                  <div className="flex justify-end gap-2">
+                    <button type="button" className="btn" onClick={() => setConfirmDiscard(false)}>取消</button>
+                    <button type="button" className="btn-primary bg-rose-ink" disabled={discard.isPending} onClick={discardOne}>確定清除</button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" className="w-full py-2 text-sm font-bold text-rose-ink underline-offset-2 hover:underline" onClick={() => { setConfirmDiscard(true); setConfirmArchive(false); }}>
+                  輸入錯了？直接清除這一項（不封存）
+                </button>
+              )}
+            </div>
           </div>
         </>
       )}

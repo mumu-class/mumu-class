@@ -57,7 +57,7 @@ test("legacy migration preserves all saved text and dismissal board", () => {
   const next = upgradeState(old);
   assert.equal(next.schemaVersion, 2);
   assert.equal(validState(next), true);
-  assert.deepEqual(next.boards.slice(0, 6).map((b) => b.kind), [...CORE_MODES]);
+  assert.deepEqual(next.boards.slice(0, CORE_MODES.length).map((b) => b.kind), [...CORE_MODES]);
   assert.equal(next.boards[0].title, "老師修改的大標題");
   assert.equal(next.boards.find((b) => b.id === "afternoon")!.note, "原本放學內容");
   assert.equal(next.activeId, "afternoon");
@@ -210,4 +210,43 @@ test("exam spans several days: today's schedule shows automatically, old single-
   e.subjects[0].expected = 30; e.moreDays![0].subjects[0].actual = 29;
   fillExpected(e, 28);
   assert.deepEqual(examDays(e).flatMap((d) => d.subjects.map((x) => x.expected)), Array(9).fill(28), "帶入人數套用到每一天");
+});
+
+test("prep board is added once after break for saved data, keeping everything else", () => {
+  const s = initialState();
+  s.boards = s.boards.filter((b) => b.kind !== "prep");
+  s.boards.find((b) => b.kind === "break")!.title = "老師改過的課間";
+  const next = upgradeState(s);
+  assert.deepEqual(next.boards.map((b) => b.kind).slice(0, 4), ["morning", "break", "prep", "noon"]);
+  assert.equal(next.boards.find((b) => b.kind === "break")!.title, "老師改過的課間");
+  assert.equal(kind(next, "prep").timerBox, true);
+  assert.equal(validState(next), true);
+  assert.deepEqual(upgradeState(next), next, "再升級一次不會多出第二個預備鐘");
+});
+
+test("exam board: teacher picks which day to show before the exams, the real exam day always wins", () => {
+  const s = initialState(28);
+  const e = kind(s, "exam").exam!;
+  e.date = "2027-01-04"; addExamDay(e); addExamDay(e);
+  const days = examDays(e);
+  const at = (d: string) => Date.parse(`${d}T09:00:00+08:00`);
+  assert.equal(examForNow(e, at("2026-12-19")).date, "2027-01-04", "沒選時顯示最近的考試日");
+  e.showDay = days[2].id;
+  assert.equal(validState(s), true);
+  assert.equal(examForNow(e, at("2026-12-19")).date, "2027-01-06", "不是考試日時顯示老師選的那天");
+  assert.equal(examForNow(e, at("2027-01-05")).date, "2027-01-05", "考試當天一律顯示當天");
+  e.showDay = "deleted-day";
+  assert.equal(examForNow(e, at("2026-12-19")).date, "2027-01-04", "選的那天被刪掉時回到最近的考試日");
+});
+
+test("課間留班名單勾選：沒設定與合法設定都能存，壞資料不能存", () => {
+  const s = initialState();
+  const br = s.boards.find((b) => b.kind === "break")!;
+  assert.equal(validState(s), true, "沒設定（原本的做法）");
+  br.retention = { mode: "picked", tasks: ["a"], morning: [], homework: ["b", "c"] };
+  assert.equal(validState(s), true);
+  (br.retention as unknown as { mode: string }).mode = "x";
+  assert.equal(validState(s), false);
+  br.retention = { mode: "picked", tasks: Array.from({ length: 61 }, (_, i) => String(i)), morning: [], homework: [] };
+  assert.equal(validState(s), false, "最多 60 項");
 });

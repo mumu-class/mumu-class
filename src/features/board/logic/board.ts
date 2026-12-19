@@ -1,17 +1,21 @@
 // 班級看板的資料結構與純時間運算（移植自看板 V2 lib/board.ts，邏輯不變）。時間一律以臺灣時間（Asia/Taipei）判定。
 export type Task = { id: string; text: string; emphasis: string };
 export type ScheduleItem = { id: string; start: string; end: string; text: string };
-export const CORE_MODES = ['morning','break','noon','cleaning','snack','exam'] as const;
+export const CORE_MODES = ['morning','break','prep','noon','cleaning','snack','exam'] as const;
 export type BoardKind = typeof CORE_MODES[number] | 'custom';
-export const MODE_NAMES: Record<BoardKind,string> = {morning:'早修',break:'課間',noon:'午間',cleaning:'打掃',snack:'點心',exam:'期考',custom:'自訂'};
+export const MODE_NAMES: Record<BoardKind,string> = {morning:'早修',break:'課間',prep:'預備鐘',noon:'午間',cleaning:'打掃',snack:'點心',exam:'期考',custom:'自訂'};
 export type ExamSubject = ScheduleItem & { expected: number; actual: number | null };
 /** 期考：第一天沿用 date／subjects（舊資料不用轉換），第二天起放在 moreDays；看板依今天日期自動顯示當天考程 */
 export type ExamDay = { id: string; date: string; subjects: ExamSubject[] };
-export type ExamConfig = { date: string; subjects: ExamSubject[]; moreDays?: ExamDay[] };
+export type ExamConfig = { date: string; subjects: ExamSubject[]; moreDays?: ExamDay[];
+  /** 不是考試日時投影要顯示哪一天（第幾天的 id）；考試當天一律自動顯示當天 */ showDay?: string };
 export const MAX_EXAM_DAYS = 5;
 export type Board = { id: string; kind: BoardKind; name: string; title: string; subtitle: string; tasks: Task[]; note: string; scheduleOn: boolean; schedule: ScheduleItem[]; theme: 'blue' | 'sage' | 'rose'; exam?: ExamConfig;
   /** 顯示倒數計時框（老師手動設定、按開始）；沒有行程時放在最右邊的窄直框 */ timerBox?: boolean;
-  /** 自動倒數：從 from（空白＝第一段行程開始）倒數到 target，時間到亮燈、無聲 */ autoCountdown?: AutoCountdown };
+  /** 自動倒數：從 from（空白＝第一段行程開始）倒數到 target，時間到亮燈、無聲 */ autoCountdown?: AutoCountdown;
+  /** 課間留班名單依據（沒設定＝任務打卡所有進行中的任務，原本的做法） */ retention?: Retention };
+/** picked：只看勾選的項目，任一項沒完成就留班。tasks＝任務打卡、morning＝早上打卡台項目、homework＝作業小管家的作業 */
+export type Retention = { mode: 'checkin' | 'picked'; tasks: string[]; morning: string[]; homework: string[] };
 export type AutoCountdown = { on: boolean; target: string; from: string; label: string };
 export type TimerState = { visible: boolean; duration: number; remaining: number; endAt: number | null; running: boolean; label: string; sound: boolean };
 export type BoardState = { schemaVersion: 2; activeId: string; boards: Board[]; timer: TimerState };
@@ -27,6 +31,7 @@ export function initialState(expected = 30): BoardState {
  return withFeatureDefaults({schemaVersion:2,activeId:'morning',boards:[
   {id:'morning',kind:'morning',name:'早修',title:'早修提醒',subtitle:'依照順序完成',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('m1','收好今日書包','完成後打卡'),task('m2','交作業、聯絡簿','完成後打卡'),task('m3','拿出國乙本、iPad'),task('m4','訂正國課練','完成後打卡'),task('m5','訂正國卷、社卷','交給老師'),task('m6','閱讀共讀書')],note:'準備好了，就開始閱讀。'},
   {id:'break',kind:'break',name:'課間',title:'課間提醒',subtitle:'下一堂課前',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('b1','準備下一堂課的用品'),task('b2','喝水、上廁所'),task('b3','留班同學先完成任務')],note:'完成任務後，再安心下課。'},
+  {id:'prep',kind:'prep',name:'預備鐘',title:'預備鐘提醒',subtitle:'上課前準備',theme:'sage',scheduleOn:false,schedule:[],tasks:[task('p1','回到座位坐好'),task('p2','拿出下一堂課的課本與用品'),task('p3','安靜等待老師上課')],note:'鐘聲響起，準備好開始上課。'},
   {id:'noon',kind:'noon',name:'午間',title:'午間時光',subtitle:'個人任務',theme:'sage',scheduleOn:true,tasks:[task('n1','完成今天的個人任務'),task('n2','整理桌面與座位'),task('n3','準備下午的課本'),task('n4','完成後，安靜閱讀')],note:'留意亮起的行程。',schedule:[{id:'s1',start:'12:00',end:'12:30',text:'午餐時間'},{id:'s2',start:'12:30',end:'12:40',text:'整理與潔牙'},{id:'s3',start:'12:40',end:'13:00',text:'個人任務'},{id:'s4',start:'13:00',end:'13:30',text:'安靜午休'}]},
   {id:'cleaning',kind:'cleaning',name:'打掃',title:'打掃時間',subtitle:'一起整理教室',theme:'sage',scheduleOn:false,schedule:[],tasks:[task('c1','整理自己的座位'),task('c2','完成負責的打掃區域'),task('c3','清洗、歸位打掃用具'),task('c4','完成後請老師檢查')],note:'留意角落，也照顧公共空間。'},
   {id:'snack',kind:'snack',name:'點心',title:'點心時間',subtitle:'好好享用，整理乾淨',theme:'rose',scheduleOn:false,schedule:[],tasks:[task('k1','洗手，準備好餐具'),task('k2','坐在座位上享用點心'),task('k3','收好餐具與垃圾'),task('k4','擦拭桌面，補充水分')],note:'保持桌面與地面乾淨。'},
@@ -36,10 +41,12 @@ export function initialState(expected = 30): BoardState {
 // Upgrade in memory. Existing texts, custom boards, and the old dismissal board are preserved.
 /** 新增欄位的預設值：早修、打掃、點心顯示倒數計時框；午間自動倒數到 12:50。只補沒有設定過的看板，老師關掉的不會被打開 */
 const FEATURE_DEFAULTS:Partial<Record<BoardKind,Pick<Board,'timerBox'|'autoCountdown'>>>={
- morning:{timerBox:true},cleaning:{timerBox:true},snack:{timerBox:true},
+ morning:{timerBox:true},prep:{timerBox:true},cleaning:{timerBox:true},snack:{timerBox:true},
  noon:{autoCountdown:{on:true,target:'12:50',from:'',label:'完成任務'}},
 };
 function withFeatureDefaults(s:BoardState):BoardState{
+ // 新增的核心看板（例如預備鐘）：舊資料沒有就插在課間後面，內容用預設值；已經有的不會動
+ if(!s.boards.some(b=>b.kind==='prep')){const d=PREP_DEFAULT();const at=s.boards.findIndex(b=>b.kind==='break');s.boards.splice(at>=0?at+1:s.boards.length,0,d);}
  for(const b of s.boards){const d=FEATURE_DEFAULTS[b.kind];if(!d)continue;
   if(b.timerBox===undefined&&d.timerBox!==undefined)b.timerBox=d.timerBox;
   if(b.autoCountdown===undefined&&d.autoCountdown)b.autoCountdown={...d.autoCountdown};}
@@ -111,6 +118,7 @@ const validRows=(rows:unknown,max:number,allowOverlap=false)=>Array.isArray(rows
 const validExamDay=(d:{date:string;subjects:ExamSubject[]})=>bounded(d.date,10)&&validDate(d.date)&&validRows(d.subjects,6)&&d.subjects.every(r=>Number.isInteger(r.expected)&&r.expected>=0&&r.expected<=99&&(r.actual===null||Number.isInteger(r.actual)&&r.actual>=0&&r.actual<=r.expected));
 function validExam(e:ExamConfig){
  if(!validExamDay(e))return false;
+ if(e.showDay!==undefined&&!bounded(e.showDay,64))return false;
  if(e.moreDays===undefined)return true;
  if(!Array.isArray(e.moreDays)||e.moreDays.length>MAX_EXAM_DAYS-1||!e.moreDays.every(d=>d&&bounded(d.id,64)&&validExamDay(d)))return false;
  const dates=examDays(e).map(d=>d.date).filter(Boolean);return new Set(dates).size===dates.length;
@@ -121,7 +129,9 @@ export function validState(value:unknown):value is BoardState {
  if(new Set(v.boards.map(b=>b?.id)).size!==v.boards.length)return false;
  if(!v.boards.every(b=>b&&bounded(b.id,64)&&[...CORE_MODES,'custom'].includes(b.kind)&&bounded(b.name,12)&&bounded(b.title,40)&&bounded(b.subtitle,20)&&bounded(b.note,100)&&['blue','sage','rose'].includes(b.theme)&&typeof b.scheduleOn==='boolean'&&Array.isArray(b.tasks)&&b.tasks.length<=30&&b.tasks.every(t=>t&&bounded(t.id,64)&&bounded(t.text,100)&&bounded(t.emphasis,30))&&validRows(b.schedule,8,true)&&(!b.exam||validExam(b.exam))&&(b.kind!=='exam'||!!b.exam)))return false;
  const validAuto=(a:unknown)=>{if(a===undefined)return true;const x=a as AutoCountdown;return !!x&&typeof x.on==='boolean'&&isTime(x.target)&&(x.from===''||isTime(x.from)&&minutes(x.from)<minutes(x.target))&&bounded(x.label,20);};
- if(!v.boards.every(b=>(b.timerBox===undefined||typeof b.timerBox==='boolean')&&validAuto(b.autoCountdown)))return false;
+ const ids=(x:unknown)=>Array.isArray(x)&&x.length<=60&&x.every(i=>bounded(i,64));
+ const validRetention=(r:unknown)=>{if(r===undefined)return true;const x=r as Retention;return !!x&&(x.mode==='checkin'||x.mode==='picked')&&ids(x.tasks)&&ids(x.morning)&&ids(x.homework);};
+ if(!v.boards.every(b=>(b.timerBox===undefined||typeof b.timerBox==='boolean')&&validAuto(b.autoCountdown)&&validRetention(b.retention)))return false;
  const t=v.timer;return !!t&&typeof t.visible==='boolean'&&typeof t.running==='boolean'&&typeof t.sound==='boolean'&&bounded(t.label,40)&&Number.isInteger(t.duration)&&t.duration>=1&&t.duration<=10800&&Number.isInteger(t.remaining)&&t.remaining>=0&&t.remaining<=10800&&(t.endAt===null||Number.isFinite(t.endAt))&&(!t.running||t.endAt!==null);
 }
 
@@ -159,14 +169,17 @@ export function examDays(exam:ExamConfig):ExamDay[]{
  return [{id:'day-1',date:exam.date,subjects:exam.subjects},...(exam.moreDays??[])];
 }
 /**
- * 看板要顯示哪一天：指定 dayId（老師試看）就用那天；否則今天有考試就用今天；
- * 沒有的話用接下來最近的考試日；都過了就顯示最後一天；日期都沒填就顯示第一天。
+ * 看板要顯示哪一天：指定 dayId（老師試看）就用那天；今天是考試日就一定顯示今天（避免忘記切換）；
+ * 不是考試日時用老師選的那一天（exam.showDay），沒選就用接下來最近的考試日；都過了就顯示最後一天；日期都沒填就顯示第一天。
  */
 export function examForNow(exam:ExamConfig,now:number,dayId?:string):{date:string;subjects:ExamSubject[]}{
  const days=examDays(exam);const pick=(d:ExamDay)=>({date:d.date,subjects:d.subjects});
  const chosen=dayId?days.find(d=>d.id===dayId):undefined;if(chosen)return pick(chosen);
  const today=taipeiDate(now);const dated=days.filter(d=>d.date).sort((a,b)=>a.date.localeCompare(b.date));
- return pick(dated.find(d=>d.date===today)??dated.find(d=>d.date>today)??dated.at(-1)??days[0]);
+ const todays=dated.find(d=>d.date===today);if(todays)return pick(todays);
+ // 不是考試日：老師在看板上選的那一天優先，沒選就顯示最近的考試日
+ const shown=exam.showDay?days.find(d=>d.id===exam.showDay):undefined;if(shown)return pick(shown);
+ return pick(dated.find(d=>d.date>today)??dated.at(-1)??days[0]);
 }
 /** 新增一天：複製前一天的考科與時間（人數保留應到、實到清空），日期預設為前一天的下一個上學日（週一～週五） */
 export function addExamDay(exam:ExamConfig):void{
@@ -175,3 +188,6 @@ export function addExamDay(exam:ExamConfig):void{
  if(last.date){const d=new Date(`${last.date}T12:00:00+08:00`);do{d.setUTCDate(d.getUTCDate()+1);}while([0,6].includes(d.getUTCDay()));date=taipeiDate(d.getTime());}
  (exam.moreDays??=[]).push({id:uid(),date,subjects:last.subjects.map(s=>({...s,id:uid(),actual:null}))});
 }
+
+/** 預備鐘看板的預設內容（給舊資料補上用；和 initialState 的一致） */
+function PREP_DEFAULT():Board{return {id:'prep',kind:'prep',name:'預備鐘',title:'預備鐘提醒',subtitle:'上課前準備',theme:'sage',scheduleOn:false,schedule:[],tasks:[task('p1','回到座位坐好'),task('p2','拿出下一堂課的課本與用品'),task('p3','安靜等待老師上課')],note:'鐘聲響起，準備好開始上課。'};}

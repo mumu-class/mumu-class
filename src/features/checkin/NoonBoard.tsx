@@ -12,6 +12,7 @@ import { DEFAULT_NOON_TIMELINE } from "./logic/noonPages";
 import { createTapGuard } from "./logic/tapGuard";
 import { useAfterCutoff, useServerNow } from "./NoonClock";
 import { NoonRow, type NoonMode } from "./NoonRow";
+import { NoonCancelConfirm, NoonPersonalPanel, NoonSeatGrid } from "./NoonSeatMode";
 import {
   useNoonArchiveCatchup, useNoonDay, useNoonItems, useNoonSetDone, useNoonSetLeave, useNoonSettle, useNoonTeacherFill,
   useNoonToday, useNoonUndo,
@@ -24,6 +25,13 @@ const MODES: { mode: NoonMode; label: string; hint: string }[] = [
 ];
 
 type LastAction = { eventId: number; templateId: string; studentId: string; label: string };
+type TapOpts = { confirmed?: boolean; onEvent?: (eventId: number) => void };
+
+/** 打卡畫面：座號打卡（先點座號再點自己的任務，預設）或全班名單（原本的畫面）。每台裝置各自記住 */
+type Layout = "seat" | "grid";
+const LAYOUT_KEY = "mumu.noon.layout";
+function readLayout(): Layout { try { return localStorage.getItem(LAYOUT_KEY) === "grid" ? "grid" : "seat"; } catch { return "seat"; } }
+function writeLayout(v: Layout) { try { localStorage.setItem(LAYOUT_KEY, v); } catch { /* 記不住就每次用預設 */ } }
 
 /** 中午打卡台（M05）與 17:00 後的唯讀狀態（M09）：5 項固定任務，點名字打卡，再點一次取消 */
 export function NoonBoard() {
@@ -49,6 +57,10 @@ export function NoonBoard() {
   const [mode, setMode] = useState<NoonMode>("tap");
   // 復原只針對這台裝置最近一次的打卡、取消或補登，下一次操作後就換掉（設計 §6.3）
   const [last, setLast] = useState<LastAction | null>(null);
+  const [layout, setLayoutState] = useState<Layout>(readLayout);
+  const setLayout = (v: Layout) => { setLayoutState(v); writeLayout(v); };
+  const [openStudent, setOpenStudent] = useState<string | null>(null);
+  const [pendingCancel, setPendingCancel] = useState<{ item: NoonViewItem; s: NoonViewStudent; opts: TapOpts } | null>(null);
 
   // 教室模式自動上鎖時，老師的模式也一起收掉
   useEffect(() => { if (!canTeach) setMode("tap"); }, [canTeach]);
@@ -69,11 +81,11 @@ export function NoonBoard() {
     : boardTimeline.data?.length ? boardTimeline.data
     : settings.data?.noon_timeline?.length ? settings.data.noon_timeline : DEFAULT_NOON_TIMELINE;
 
-  function tap(item: NoonViewItem, s: NoonViewStudent) {
-    if (!guard(`${item.template_id}:${s.student_id}`)) return;
+  function tap(item: NoonViewItem, s: NoonViewStudent, opts: TapOpts = {}) {
+    if (!opts.confirmed && !guard(`${item.template_id}:${s.student_id}`)) return;
     const ids = { templateId: item.template_id, studentId: s.student_id };
     const remember = (r: { event_id: number | null }) => {
-      if (r.event_id) setLast({ eventId: r.event_id, ...ids, label: `${s.name_zh} ${item.name}` });
+      if (r.event_id) { setLast({ eventId: r.event_id, ...ids, label: `${s.name_zh} ${item.name}` }); opts.onEvent?.(r.event_id); }
     };
     if (effMode === "leave") {
       setLeave.mutate({ date, studentId: s.student_id, onLeave: !s.on_leave }, {
@@ -88,6 +100,8 @@ export function NoonBoard() {
       fill.mutate(ids, { onSuccess: (r) => { if (isRejected(r)) toast(r.rejected); else remember(r); } });
       return;
     }
+    // 取消打卡要先確認（老師回饋：學生容易按到別人的、取消掉別人的紀錄）
+    if (result !== "pending" && !opts.confirmed) { setPendingCancel({ item, s, opts }); return; }
     // 送「設為完成／設為未完成」；at 用伺服器校正後的時間，樂觀更新用它判定準時或逾時
     setDone.mutate({ ...ids, done: result === "pending", at: serverNow() }, {
       onSuccess: (r) => { if (isRejected(r)) toast(r.rejected); else remember(r); },
@@ -98,6 +112,13 @@ export function NoonBoard() {
     if (!last || !guard("undo")) return;
     undo.mutate(last, {
       onSuccess: (r) => { if (isRejected(r)) toast(r.rejected); setLast(null); },
+    });
+  }
+
+  /** 個人視窗的「復原」：只復原這次在視窗裡打的卡 */
+  function undoEvent(item: NoonViewItem, s: NoonViewStudent, eventId: number, onDone: () => void) {
+    undo.mutate({ eventId, templateId: item.template_id, studentId: s.student_id }, {
+      onSuccess: (r) => { if (isRejected(r)) toast(r.rejected); else { onDone(); if (last?.eventId === eventId) setLast(null); } },
     });
   }
 
@@ -114,7 +135,13 @@ export function NoonBoard() {
     <>
       <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
         {timeline && <Timeline entries={timeline} />}
-        <Legend />
+        {effMode === "tap" && (
+          <div className="flex gap-1" role="group" aria-label="打卡畫面">
+            <button type="button" className={`${layout === "seat" ? "chip-on" : "chip"} px-2.5! py-1!`} aria-pressed={layout === "seat"} onClick={() => setLayout("seat")}>座號打卡</button>
+            <button type="button" className={`${layout === "grid" ? "chip-on" : "chip"} px-2.5! py-1!`} aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>全班名單</button>
+          </div>
+        )}
+        {(effMode !== "tap" || layout === "grid") && <Legend />}
         {!locked && (
           <button type="button" className="btn max-w-64 px-3! py-1! text-sm" disabled={!last || undo.isPending} onClick={runUndo}>
             <span className="truncate">↶ {last ? `復原：${last.label}` : "復原上一步"}</span>
@@ -144,6 +171,9 @@ export function NoonBoard() {
           {effMode !== "leave" && "，打卡與取消已鎖定"}
         </p>
       )}
+      {effMode === "tap" && layout === "seat" ? (
+        <NoonSeatGrid students={view.students} items={view.items} mark={view.mark} locked={locked} onOpen={(s) => setOpenStudent(s.student_id)} />
+      ) : (
       <div className="space-y-1.5">
         {view.items.map((item, i) => (
           <NoonRow key={item.template_id} item={item} students={view.students} mark={view.mark} counts={summary.items[i]}
@@ -151,6 +181,21 @@ export function NoonBoard() {
         ))}
         {view.items.length === 0 && <div className="card p-6 text-center text-muted">還沒有設定中午的固定任務，請老師到「名單、設定與備份」新增。</div>}
       </div>
+      )}
+      {(() => {
+        const s = openStudent ? view.students.find((x) => x.student_id === openStudent) : undefined;
+        return s && effMode === "tap" && layout === "seat" ? (
+          <NoonPersonalPanel student={s} items={view.items} mark={view.mark} locked={locked}
+            onTap={(item, onEvent) => tap(item, s, { onEvent })}
+            onUndo={(item, eventId, onDone) => undoEvent(item, s, eventId, onDone)}
+            onClose={() => setOpenStudent(null)} />
+        ) : null;
+      })()}
+      {pendingCancel && (
+        <NoonCancelConfirm student={pendingCancel.s} item={pendingCancel.item} busy={setDone.isPending}
+          onCancel={() => setPendingCancel(null)}
+          onConfirm={() => { const p = pendingCancel; setPendingCancel(null); tap(p.item, p.s, { ...p.opts, confirmed: true }); }} />
+      )}
     </>
   );
 }

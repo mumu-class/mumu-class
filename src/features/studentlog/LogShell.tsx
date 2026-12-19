@@ -4,6 +4,7 @@ import { ErrorBox, Loading, PageTitle, SubTabs } from "../../shared/ui";
 import { useSemester } from "../planner/api";
 import { useLatestBatch, useLogs, useShortcuts } from "./api";
 import { LogDataProvider } from "./LogData";
+import { commentFeatureOn } from "./logic/comment";
 
 const TABS = [
   { to: "/logs", label: "✎ 新增紀錄", end: true },
@@ -33,7 +34,8 @@ export function LogShell() {
         <span>{cls.school_year} 學年度・{sem.data?.name ?? "…"}｜{cls.name}</span>
         {logs.isFetching && !logs.isLoading && <span aria-live="polite">◌ 同步中…</span>}
       </div>
-      <SubTabs tabs={TABS} />
+      {/* 家長評語素材：下學期開學後才出現 */}
+      <SubTabs tabs={sem.data && commentFeatureOn(sem.data.start_date) ? [...TABS, { to: "/logs/comment", label: "家長評語" }] : TABS} />
       <nav aria-label="觀察紀錄工具" className="-mt-2 mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {TOOLS.map((t) => (
           <NavLink key={t.to} to={t.to} className={({ isActive }) => `font-bold ${isActive ? "text-sage underline underline-offset-4" : "text-muted hover:text-ink"}`}>{t.label}</NavLink>
