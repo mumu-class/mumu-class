@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { C, INK } from "../../shared/NavIcons";
 import { GROUP_LABEL, drawGroups, drawPool, pad2, pickRandom, type PoolStudent } from "./logic/tools";
 import { drum, fanfare, tick, unlock } from "./sound";
-import { Segmented, ToolFrame } from "./ToolFrame";
+import { FullBox, HideInFull, Segmented, ToolFrame } from "./ToolFrame";
 import { LotteryIcon } from "./ToolIcons";
 import { useToolsClass } from "./useToolsClass";
 import { morningToday } from "../checkin/morningApi";
@@ -25,6 +25,8 @@ function loadMemo(): { date: string; students: string[]; groups: number[] } {
 /**
  * 抽籤（2026-12-20 老師需求）：直接從班級名單抽座號；可以排除已抽過、請假（轉出的學生本來就不在名單）。
  * 畫面：轉盤（全班／組別）、抽籤筒（全班／組別）、打開禮物盒（全班）。組別用座位表的組別。
+ * 名單設定可以手動把學生設成：請假（今天）、已抽過（按「重新開始」會放回）、不抽（一直不抽，自己取消才會放回）。
+ * 全螢幕時只留下抽籤的圖案與按鈕，設定列收起來。
  */
 export function Lottery() {
   const data = useToolsClass();
@@ -45,7 +47,12 @@ export function Lottery() {
   const [winnerIdx, setWinnerIdx] = useState(-1);
   const [history, setHistory] = usePersisted<Result[]>(`mumu.tools.lottery.history.${morningToday()}`, []);
   const [showSettings, setShowSettings] = useState(false);
-  const leaveSet = leave ?? data.todayLeave;
+  // 不抽：一直排除（例如特殊需求的學生），換天也保留
+  const [skipList, setSkipList] = usePersisted<string[]>("mumu.tools.lottery.skip", []);
+  const [mark, setMark] = useState<"leave" | "drawn" | "skip">("leave");
+  const todayLeaveSet = leave ?? data.todayLeave;
+  // 抽籤時排除：請假＋不抽
+  const leaveSet = useMemo(() => new Set([...todayLeaveSet, ...skipList]), [todayLeaveSet, skipList]);
   const hasGroups = data.pool.some((s) => s.group !== null);
   const t: Target = view === "gift" || !hasGroups ? "class" : target;
 
@@ -96,15 +103,29 @@ export function Lottery() {
     pending.current.forEach(clearTimeout); pending.current = [];
     setDrawn(new Set()); setDrawnGroups(new Set()); setHistory([]); setResult(null); setPhase("idle"); setWinnerIdx(-1);
   };
-  const toggleLeave = (id: string) => setLeave(() => { const n = new Set(leaveSet); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggle = <T,>(set: Set<T>, v: T) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n; };
+  /** 點名字：依上面選的「設定成」切換（同一個人只會有一種狀態） */
+  const tapStudent = (id: string) => {
+    const was = statusOf(id);
+    if (todayLeaveSet.has(id)) setLeave(() => toggle(todayLeaveSet, id));
+    if (drawn.has(id)) setDrawn((d) => toggle(d, id));
+    if (skipList.includes(id)) setSkipList((l) => l.filter((x) => x !== id));
+    if (was === mark) return;
+    if (mark === "leave") setLeave(() => new Set(todayLeaveSet).add(id));
+    if (mark === "drawn") setDrawn((d) => new Set(d).add(id));
+    if (mark === "skip") setSkipList((l) => [...l.filter((x) => x !== id), id]);
+  };
+  const statusOf = (id: string): "leave" | "drawn" | "skip" | null =>
+    skipList.includes(id) ? "skip" : todayLeaveSet.has(id) ? "leave" : drawn.has(id) ? "drawn" : null;
+  const STATUS = { leave: { label: "請假", cls: "border-late-line bg-late-soft text-late-ink" }, drawn: { label: "已抽過", cls: "border-sage bg-sage text-white" }, skip: { label: "不抽", cls: "border-ink bg-ink text-white" } } as const;
 
   return (
     <ToolFrame title="抽籤" icon={<LotteryIcon size={34} />}
       actions={<>
         <button type="button" className="chip px-3! py-2!" disabled={!drawn.size && !drawnGroups.size && !history.length} onClick={resetDrawn}>重新開始</button>
-        <button type="button" className={`${showSettings ? "chip-on" : "chip"} px-3! py-2!`} onClick={() => setShowSettings(!showSettings)}>名單設定</button>
+        <HideInFull><button type="button" className={`${showSettings ? "chip-on" : "chip"} px-3! py-2!`} onClick={() => setShowSettings(!showSettings)}>名單設定</button></HideInFull>
       </>}>
-      <div className="flex flex-wrap items-center gap-3">
+      <HideInFull><div className="flex flex-wrap items-center gap-3">
         <Segmented label="畫面" value={view} onChange={(v) => { setView(v); setPhase("idle"); setResult(null); }}
           options={[{ value: "wheel", label: "🎡 轉盤" }, { value: "tube", label: "🎋 抽籤筒" }, { value: "gift", label: "🎁 禮物盒" }]} />
         {view !== "gift" && (hasGroups
@@ -112,16 +133,32 @@ export function Lottery() {
           : <span className="text-sm text-muted">座位表還沒有排，暫時只能全班抽</span>)}
         <Segmented label="重複" value={noRepeat ? "no" : "yes"} onChange={(v) => setNoRepeat(v === "no")} options={[{ value: "no", label: "不重複抽" }, { value: "yes", label: "可重複抽" }]} />
         <span className="text-sm font-bold text-muted">{noRepeat ? `還有 ${items.length} ${t === "class" ? "人" : "組"}可以抽` : `${items.length} ${t === "class" ? "人" : "組"}都可以抽`}</span>
-      </div>
+      </div></HideInFull>
 
-      {showSettings && (
+      <HideInFull>{showSettings && (
         <div className="card mt-3 space-y-3 p-4">
           <div>
-            <h3 className="font-black">請假（不抽）<span className="ml-2 text-sm font-normal text-muted">今天早上打卡台登記請假的會自動帶入；轉出的學生不在名單</span></h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-black">點名字設定成：</h3>
+              <Segmented label="設定成" value={mark} onChange={setMark}
+                options={[{ value: "leave", label: "請假" }, { value: "drawn", label: "已抽過" }, { value: "skip", label: "不抽" }]} />
+            </div>
+            <p className="mt-1 text-sm text-muted">
+              {mark === "leave" ? "今天請假，不抽；早上打卡台登記請假的會自動帶入"
+                : mark === "drawn" ? "當作已經抽過（「不重複抽」時不會再抽到）；按「重新開始」會放回"
+                : "一直不抽，換天也保留"}。再點一次就取消。轉出的學生不在名單。
+            </p>
             <div className="mt-2 flex flex-wrap gap-1">
-              {data.pool.map((s) => (
-                <button key={s.id} type="button" className={`${leaveSet.has(s.id) ? "chip-on" : "chip"} tabular-nums`} onClick={() => toggleLeave(s.id)}>{pad2(s.student_no)} {s.name_zh}</button>
-              ))}
+              {data.pool.map((s) => {
+                const st = statusOf(s.id);
+                return (
+                  <button key={s.id} type="button" aria-pressed={st !== null}
+                    className={`rounded-full border px-3 py-1.5 text-sm font-bold whitespace-nowrap tabular-nums ${st ? STATUS[st].cls : "border-line bg-sheet"}`}
+                    onClick={() => tapStudent(s.id)}>
+                    {pad2(s.student_no)} {s.name_zh}{st && <span className="ml-1 text-xs">・{STATUS[st].label}</span>}
+                  </button>
+                );
+              })}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -131,14 +168,14 @@ export function Lottery() {
             <button type="button" className="btn ml-auto" onClick={resetDrawn}>重新開始（抽過的全部放回）</button>
           </div>
         </div>
-      )}
+      )}</HideInFull>
 
       <div className="relative mt-3 grid flex-1 place-items-center">
-        <div className="aspect-square w-full max-w-[min(60vh,580px)]">
+        <FullBox full="aspect-square w-full max-w-[min(78vh,960px)]" normal="aspect-square w-full max-w-[min(60vh,580px)]">
           {view === "wheel" && <Wheel items={items} winner={winnerIdx} phase={phase} />}
           {view === "tube" && <Tube phase={phase} label={result?.label} />}
           {view === "gift" && <Gift phase={phase} />}
-        </div>
+        </FullBox>
         {result && phase === "result" && (
           <div className="absolute inset-0 grid place-items-center bg-paper/70 backdrop-blur-[2px]" role="status" style={view === "gift" ? { animation: "tool-pop .45s .7s both" } : undefined}>
             <div className="card tool-pop flex flex-col items-center gap-2 border-4 border-gold-soft px-12 py-8 shadow-xl">
