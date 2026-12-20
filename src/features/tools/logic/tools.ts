@@ -87,3 +87,31 @@ export type Light = "green" | "yellow" | "red";
 export function levelLight(level: number, yellowAt: number, redAt: number): Light {
   return level >= redAt ? "red" : level >= yellowAt ? "yellow" : "green";
 }
+
+// ───────── 課堂計分器 ─────────
+export const SCORE_STEPS = [1, 5, 10, 50, 100] as const;
+export type ScoreLog = { id: string; studentId: string; delta: number; at: number };
+
+export function scoreTotals(log: ScoreLog[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const l of log) m.set(l.studentId, (m.get(l.studentId) ?? 0) + l.delta);
+  return m;
+}
+
+/** 表現最好的幾位：依加總由高到低，同分並列（名次相同），取前 top 名內的人；只列正分 */
+export function topStudents<T extends { id: string }>(students: T[], totals: Map<string, number>, top = 5): { student: T; total: number; rank: number }[] {
+  const rows = students.map((s) => ({ student: s, total: totals.get(s.id) ?? 0 })).filter((r) => r.total > 0).sort((a, b) => b.total - a.total);
+  const out: { student: T; total: number; rank: number }[] = [];
+  rows.forEach((r, i) => { const rank = i > 0 && r.total === rows[i - 1].total ? out[i - 1].rank : i + 1; if (rank <= top) out.push({ ...r, rank }); });
+  return out;
+}
+
+/** 整組加總排名（座位表組別；沒有組別的不算） */
+export function groupTotals(students: PoolStudent[], totals: Map<string, number>): { group: number; total: number; rank: number }[] {
+  const m = new Map<number, number>();
+  for (const s of students) if (s.group !== null) m.set(s.group, (m.get(s.group) ?? 0) + (totals.get(s.id) ?? 0));
+  const rows = [...m.entries()].map(([group, total]) => ({ group, total })).sort((a, b) => b.total - a.total || a.group - b.group);
+  const out: { group: number; total: number; rank: number }[] = [];
+  rows.forEach((r, i) => out.push({ ...r, rank: i > 0 && r.total === rows[i - 1].total ? out[i - 1].rank : i + 1 }));
+  return out;
+}

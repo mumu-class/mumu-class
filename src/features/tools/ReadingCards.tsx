@@ -10,7 +10,7 @@ const TONE: Record<ReadCard["tone"], string> = {
 const GROUPS = ["組別", "橫排", "性別", "衣服", "外套", "頭髮", "全班"];
 
 /**
- * 課文朗誦卡（大風吹的概念）：老師點卡片（可複選），被點到的卡片放大，符合的人起來讀。
+ * 大風吹朗讀卡（原名課文朗誦卡）：老師點卡片（可複選），被點到的卡片放大，符合的人起來讀。
  * 複選時可以切換「而且」（同時符合）或「或」（符合任一張）。
  */
 export function ReadingCards() {
@@ -30,7 +30,7 @@ export function ReadingCards() {
   };
 
   return (
-    <ToolFrame title="課文朗誦卡" icon={<CardsIcon size={34} />}>
+    <ToolFrame title="大風吹朗讀卡" icon={<CardsIcon size={34} />}>
       <section className={`card flex min-h-[38vh] flex-col items-center justify-center gap-4 p-6 ${cards.length ? "border-2 border-gold-soft" : ""}`} aria-live="polite">
         {cards.length === 0 ? (
           <p className="text-3xl font-black text-muted">{rolling ? "大風吹……" : "大風吹，吹什麼？點下面的卡片"}</p>

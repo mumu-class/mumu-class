@@ -25,6 +25,7 @@ import { PlannerPage } from "../features/planner/PlannerPage";
 import { SettingsPage } from "../features/roster/SettingsPage";
 import { ToolsHome } from "../features/tools/ToolsHome";
 import { ToolPage } from "../features/tools/ToolPage";
+import { BuzzJoin } from "../features/tools/BuzzJoin";
 import { SeatingPage } from "../features/seating/SeatingPage";
 import { SeatingPrint } from "../features/seating/SeatingPrint";
 import { SeatingShow } from "../features/seating/SeatingShow";
@@ -51,6 +52,10 @@ export function App() {
         <div className="card p-5">尚未設定 Supabase 連線（VITE_SUPABASE_URL、VITE_SUPABASE_ANON_KEY）。請參考 README。</div>
       </div>
     );
+  }
+  // 學生平板的搶答頁：不用登入（只用即時傳訊，不讀寫資料庫）
+  if (location.pathname.startsWith("/join/")) {
+    return <Routes><Route path="/join/:code" element={<BuzzJoin />} /></Routes>;
   }
   if (loading) return <Loading />;
   if (!session) {

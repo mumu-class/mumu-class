@@ -87,15 +87,18 @@ export function Lottery() {
 
   return (
     <ToolFrame title="抽籤" icon={<LotteryIcon size={34} />}
-      actions={<button type="button" className={`${showSettings ? "chip-on" : "chip"} px-3! py-2!`} onClick={() => setShowSettings(!showSettings)}>名單設定</button>}>
+      actions={<>
+        <button type="button" className="chip px-3! py-2!" disabled={!drawn.size && !drawnGroups.size && !history.length} onClick={resetDrawn}>重新開始</button>
+        <button type="button" className={`${showSettings ? "chip-on" : "chip"} px-3! py-2!`} onClick={() => setShowSettings(!showSettings)}>名單設定</button>
+      </>}>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented label="畫面" value={view} onChange={(v) => { setView(v); setPhase("idle"); setResult(null); }}
           options={[{ value: "wheel", label: "🎡 轉盤" }, { value: "tube", label: "🎋 抽籤筒" }, { value: "gift", label: "🎁 禮物盒" }]} />
         {view !== "gift" && (hasGroups
           ? <Segmented label="抽誰" value={target} onChange={(v) => { setTarget(v); setPhase("idle"); setResult(null); }} options={[{ value: "class", label: "全班抽一人" }, { value: "group", label: "抽一組" }]} />
           : <span className="text-sm text-muted">座位表還沒有排，暫時只能全班抽</span>)}
-        <label className="flex items-center gap-2 text-base font-bold"><input type="checkbox" className="h-5 w-5 accent-[#5f7a5e]" checked={noRepeat} onChange={(e) => setNoRepeat(e.target.checked)} />抽過的不再抽</label>
-        <span className="text-sm font-bold text-muted">還有 {items.length} {t === "class" ? "人" : "組"}可以抽</span>
+        <Segmented label="重複" value={noRepeat ? "no" : "yes"} onChange={(v) => setNoRepeat(v === "no")} options={[{ value: "no", label: "不重複抽" }, { value: "yes", label: "可重複抽" }]} />
+        <span className="text-sm font-bold text-muted">{noRepeat ? `還有 ${items.length} ${t === "class" ? "人" : "組"}可以抽` : `${items.length} ${t === "class" ? "人" : "組"}都可以抽`}</span>
       </div>
 
       {showSettings && (
@@ -112,13 +115,13 @@ export function Lottery() {
             <h3 className="font-black">已抽過：</h3>
             <span className="text-sm">{[...drawn].map((id) => data.pool.find((s) => s.id === id)).filter(Boolean).map((s) => pad2(s!.student_no)).join("、") || "（還沒有）"}</span>
             {drawnGroups.size > 0 && <span className="text-sm">組：{[...drawnGroups].sort().map(GROUP_LABEL).join("、")}</span>}
-            <button type="button" className="btn ml-auto" onClick={resetDrawn}>全部放回，重新開始</button>
+            <button type="button" className="btn ml-auto" onClick={resetDrawn}>重新開始（抽過的全部放回）</button>
           </div>
         </div>
       )}
 
       <div className="relative mt-3 grid flex-1 place-items-center">
-        <div className="aspect-square w-full max-w-[min(64vh,600px)]">
+        <div className="aspect-square w-full max-w-[min(60vh,580px)]">
           {view === "wheel" && <Wheel items={items} winner={winnerIdx} phase={phase} />}
           {view === "tube" && <Tube phase={phase} label={result?.label} />}
           {view === "gift" && <Gift phase={phase} />}
@@ -239,4 +242,4 @@ function Gift({ phase }: { phase: string }) {
   );
 }
 
-const Empty = () => <div className="grid h-full place-items-center text-2xl font-bold text-muted">都抽完了，按「名單設定」全部放回</div>;
+const Empty = () => <div className="grid h-full place-items-center text-2xl font-bold text-muted">都抽完了，按「重新開始」全部放回</div>;

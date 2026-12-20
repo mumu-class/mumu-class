@@ -56,3 +56,5 @@
 .tool-rise { animation: tool-rise .5s cubic-bezier(.2,1.3,.4,1) both; }
 .tool-confetti { animation: tool-confetti 1.2s ease-out forwards; }
 @media (prefers-reduced-motion: reduce) { .tool-shake, .tool-shake-big, .tool-flicker, .tool-sand, .tool-confetti { animation: none; } }
+@keyframes tool-float { 0% { transform: translateY(6px) scale(.8); opacity: 0 } 20% { transform: translateY(0) scale(1.1); opacity: 1 } 100% { transform: translateY(-18px); opacity: 0 } }
+.tool-float { animation: tool-float 1s ease-out forwards; }

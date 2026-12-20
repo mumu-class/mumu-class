@@ -6,9 +6,10 @@ export const TOOLS = [
   { key: "stopwatch", name: "碼表", desc: "可以多圈計時", tone: "bg-sage-soft" },
   { key: "lottery", name: "抽籤", desc: "轉盤・抽籤筒・禮物盒", tone: "bg-rose" },
   { key: "volume", name: "音量紅綠燈", desc: "太吵會亮紅燈", tone: "bg-sage-soft" },
-  { key: "cards", name: "課文朗誦卡", desc: "大風吹，吹到誰誰讀", tone: "bg-gold-soft" },
+  { key: "cards", name: "大風吹朗讀卡", desc: "吹到誰，誰就起來讀", tone: "bg-gold-soft" },
   { key: "bomb", name: "炸彈超人", desc: "座號＋圖形，最慢起立答題", tone: "bg-rose" },
-  { key: "buzzer", name: "搶答器", desc: "分組搶・全班搶・老師記錄", tone: "bg-gold-soft" },
+  { key: "score", name: "課堂計分器", desc: "記下這節課要給的 MUMU 幣", tone: "bg-sage-soft" },
+  { key: "buzzer", name: "搶答器", desc: "iPad・學生平板掃碼・老師記錄", tone: "bg-gold-soft" },
 ] as const;
 export type ToolKey = typeof TOOLS[number]["key"];
 

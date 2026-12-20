@@ -12,7 +12,7 @@ const NAV = [
   { to: "/homework", icon: "homework" as NavIconKey, label: "作業小管家", short: "作業" },
   { to: "/checkin", icon: "checkin" as NavIconKey, label: "任務打卡", short: "打卡" },
   { to: "/logs", icon: "logs" as NavIconKey, label: "觀察紀錄", short: "觀察" },
-  { to: "/coins", icon: "coins" as NavIconKey, label: "MUMU 幣", short: "MUMU" },
+  { to: "/coins", icon: "coins" as NavIconKey, label: "MUMU 銀行", short: "銀行" },
   { to: "/seating", icon: "seating" as NavIconKey, label: "座位表", short: "座位" },
   { to: "/planner", icon: "planner" as NavIconKey, label: "課程規劃", short: "規劃" },
   { to: "/board", icon: "board" as NavIconKey, label: "班級看板", short: "看板" },

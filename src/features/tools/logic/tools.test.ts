@@ -54,3 +54,18 @@ describe("時間與音量", () => {
     expect(levelLight(70, 50, 70)).toBe("red");
   });
 });
+
+import { groupTotals, scoreTotals, topStudents } from "./tools";
+describe("課堂計分器", () => {
+  const st = [1, 2, 3, 4].map((n) => ({ id: `s${n}`, student_no: n, name_zh: `生${n}`, group: n <= 2 ? 1 : 2 }));
+  const log = [
+    { id: "a", studentId: "s1", delta: 10, at: 1 }, { id: "b", studentId: "s2", delta: 10, at: 2 },
+    { id: "c", studentId: "s3", delta: 5, at: 3 }, { id: "d", studentId: "s3", delta: -5, at: 4 }, { id: "e", studentId: "s4", delta: 50, at: 5 },
+  ];
+  it("加扣分加總、前幾名同分並列、整組排名", () => {
+    const t = scoreTotals(log);
+    expect(t.get("s3")).toBe(0);
+    expect(topStudents(st, t, 2).map((r) => [r.student.student_no, r.rank])).toEqual([[4, 1], [1, 2], [2, 2]]);
+    expect(groupTotals(st, t)).toEqual([{ group: 2, total: 50, rank: 1 }, { group: 1, total: 20, rank: 2 }]);
+  });
+});

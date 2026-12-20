@@ -39,7 +39,7 @@ export function CoinsOverview() {
 
   return (
     <>
-      <PageTitle right={<Link to="/coins/new" className="btn-soft">新增一筆</Link>}>MUMU 幣</PageTitle>
+      <PageTitle right={<Link to="/coins/new" className="btn-soft">新增一筆</Link>}>MUMU 銀行</PageTitle>
       <CoinsTabs />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="stat"><div className="stat-label">全班 MUMU 幣總額</div><div className="stat-num">{fmt(total)}</div></div>
