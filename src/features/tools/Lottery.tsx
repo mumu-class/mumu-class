@@ -124,7 +124,7 @@ export function Lottery() {
           {view === "gift" && <Gift phase={phase} />}
         </div>
         {result && phase === "result" && (
-          <div className="absolute inset-0 grid place-items-center bg-paper/70 backdrop-blur-[2px]" role="status">
+          <div className="absolute inset-0 grid place-items-center bg-paper/70 backdrop-blur-[2px]" role="status" style={view === "gift" ? { animation: "tool-pop .45s .7s both" } : undefined}>
             <div className="card tool-pop flex flex-col items-center gap-2 border-4 border-gold-soft px-12 py-8 shadow-xl">
               <div className="font-black leading-none tabular-nums text-ink" style={{ fontSize: "clamp(80px, 16vw, 200px)" }}>{result.label}</div>
               <div className="text-4xl font-black text-muted">{result.sub}</div>
