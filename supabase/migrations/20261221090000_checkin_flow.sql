@@ -3,6 +3,8 @@
 --  2. 一般打卡台改成 6 格
 --  3. 每個上課日 17:05：一般打卡台的任務，還有人沒完成的在作業小管家新增一項（完成、免交＝已交；
 --     沒完成、請假＝缺交），然後自動封存、清出格子；全班完成的直接封存
+--     作業名稱照抄打卡台上的名稱，一律放在「其他」科（老師回饋：打卡＝學生交了，作業小管家＝老師檢核完，
+--     不能和老師自己的作業項目合併）。同名的「其他」項目沿用，每天各是一份作業
 --  4. 早上打卡台改在 17:05 封存（書包、聯絡簿不轉；沒搬走的加項照舊轉作業小管家）
 -- 只新增欄位與函式，不改既有資料：上線前已經在一般打卡台上的任務 auto_transfer = false，維持手動封存。
 
@@ -38,29 +40,35 @@ language sql stable security definer set search_path = public as $$
   )
 $$;
 
+-- 「其他」科裡和打卡台同名的作業項目；沒有就建立
+create function public._checkin_homework_item(p_owner uuid, p_name text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_item uuid; v_name text := left(btrim(p_name), 60);
+begin
+  select id into v_item from homework_items
+    where owner_id = p_owner and subject = '其他' and name = v_name and archived_at is null;
+  if v_item is null then
+    insert into homework_items (owner_id, subject, name, sort_order) values (p_owner, '其他', v_name, 9999)
+    on conflict do nothing returning id into v_item;
+    if v_item is null then
+      select id into v_item from homework_items
+        where owner_id = p_owner and subject = '其他' and name = v_name and archived_at is null;
+    end if;
+  end if;
+  return v_item;
+end $$;
+
 -- ───────────── 一項任務：轉作業小管家＋封存 ─────────────
 create function public._checkin_task_transfer(t checkin_tasks, p_batch uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_item uuid; v_name text; v_assign uuid; v_pending int; v_summary jsonb;
+declare v_item uuid; v_assign uuid; v_pending int; v_summary jsonb;
 begin
   select count(*) into v_pending from checkin_task_marks m join students s on s.id = m.student_id
   where m.task_id = t.id and m.removed_at is null and s.left_at is null and m.state = 'pending';
   if v_pending > 0 then
-    select id into v_item from homework_items where id = t.homework_item_id and owner_id = t.owner_id;
-    if v_item is null then
-      v_name := case when t.morning_item_id is not null then '早上加項' else '打卡台任務' end;
-      select id into v_item from homework_items
-        where owner_id = t.owner_id and subject = '其他' and name = v_name and archived_at is null;
-      if v_item is null then
-        insert into homework_items (owner_id, subject, name, sort_order) values (t.owner_id, '其他', v_name, 9999)
-        returning id into v_item;
-      end if;
-    end if;
+    v_item := _checkin_homework_item(t.owner_id, t.name);
     insert into homework_assignments (owner_id, class_id, item_id, note, assigned_date)
-    values (t.owner_id, t.class_id, v_item,
-            case when v_item = t.homework_item_id then t.note
-                 else t.name || case when btrim(t.note) <> '' then '：' || btrim(t.note) else '' end end,
-            t.task_date)
+    values (t.owner_id, t.class_id, v_item, case when t.morning_item_id is null then btrim(t.note) else '' end, t.task_date)
     returning id into v_assign;
     insert into homework_checks (owner_id, assignment_id, student_id, status)
     select t.owner_id, v_assign, m.student_id, case when m.state = 'pending' then 'missing' else 'done' end
@@ -77,7 +85,7 @@ begin
   return v_summary;
 end $$;
 
--- 早上加項轉作業小管家：已經搬到一般打卡台的不轉（由一般打卡台 17:05 處理）
+-- 早上加項轉作業小管家：已經搬到一般打卡台的不轉（由一般打卡台 17:05 處理）；名稱照抄，放在「其他」
 create or replace function public._morning_transfer(p_day morning_days) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare it morning_items; v_item uuid; v_assign uuid; v_pending int; v_out jsonb := '[]'::jsonb;
@@ -87,18 +95,9 @@ begin
       where s.class_id = p_day.class_id and s.left_at is null
         and not exists (select 1 from morning_marks m where m.item_id = it.id and m.student_id = s.id);
     if v_pending = 0 then continue; end if;
-    v_item := it.homework_item_id;
-    if v_item is null then
-      select id into v_item from homework_items
-        where owner_id = p_day.owner_id and subject = '其他' and name = '早上加項' and archived_at is null;
-      if v_item is null then
-        insert into homework_items (owner_id, subject, name, sort_order) values (p_day.owner_id, '其他', '早上加項', 9999)
-        returning id into v_item;
-      end if;
-    end if;
+    v_item := _checkin_homework_item(p_day.owner_id, it.name);
     insert into homework_assignments (owner_id, class_id, item_id, note, assigned_date)
-    values (p_day.owner_id, p_day.class_id, v_item,
-            case when it.homework_item_id is null then it.name else it.detail end, p_day.date)
+    values (p_day.owner_id, p_day.class_id, v_item, '', p_day.date)
     returning id into v_assign;
     insert into homework_checks (owner_id, assignment_id, student_id, status)
     select p_day.owner_id, v_assign, s.id,
@@ -227,7 +226,7 @@ begin
   return jsonb_build_object('result', v_result, 'done_at', v_at);
 end $$;
 
-revoke all on function public._checkin_task_is_due(checkin_tasks, timestamptz), public._checkin_task_transfer(checkin_tasks, uuid),
+revoke all on function public._checkin_homework_item(uuid, text), public._checkin_task_is_due(checkin_tasks, timestamptz), public._checkin_task_transfer(checkin_tasks, uuid),
   public._checkin_flow(uuid, timestamptz), public._morning_transfer(morning_days), public.morning_transfer_due()
   from public, anon, authenticated;
 revoke all on function public.morning_transfer_mine(), public.morning_set_done(uuid, uuid, boolean) from public, anon;

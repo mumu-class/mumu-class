@@ -306,7 +306,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
           <div>
             <div>
               <h4 className="font-black">今天加做（訂正、寫東西…）</h4>
-              <p className="text-xs text-muted">先從作業清單選；{deadline} 還有人沒完成會移到任務打卡，17:05 還沒完成的記到作業小管家（缺交）</p>
+              <p className="text-xs text-muted">可以從作業清單選名稱或直接打字；{deadline} 還有人沒完成會移到任務打卡，17:05 還沒完成的照名稱記到作業小管家「其他」（缺交）</p>
               <div className="mt-1 flex flex-wrap gap-2">
                 <select className="input max-w-full flex-1" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="從作業清單選">
                   <option value="">從作業清單選…</option>

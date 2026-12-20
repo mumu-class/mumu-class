@@ -61,12 +61,15 @@ begin
   assert (select status from morning_days where id = d) = 'archived', '轉完應封存';
   assert (select count(*) from homework_assignments where class_id = '0c000000-0000-0000-0000-0000000000e1' and assigned_date = '2026-12-17') = 2,
     '只有有人沒完成的加項轉成作業（固定項目、全員完成的不轉）';
-  assert (select count(*) from homework_checks c join homework_assignments a on a.id = c.assignment_id
-          where a.item_id = '1e000000-0000-0000-0000-000000000001' and a.assigned_date = '2026-12-17' and c.status = 'missing') = 2, '國習訂正 2 人缺交';
+  -- 名稱照抄、放在「其他」，不和老師自己的作業項目（國語／國習）合併
+  assert not exists (select 1 from homework_assignments where item_id = '1e000000-0000-0000-0000-000000000001' and assigned_date = '2026-12-17'),
+    '不能併到老師自己的作業項目';
+  assert (select count(*) from homework_checks c join homework_assignments a on a.id = c.assignment_id join homework_items i on i.id = a.item_id
+          where i.subject = '其他' and i.name = '國習訂正' and a.assigned_date = '2026-12-17' and c.status = 'missing') = 2, '國習訂正 2 人缺交';
   assert exists (select 1 from homework_assignments a join homework_items i on i.id = a.item_id
-                 where i.subject = '其他' and i.name = '早上加項' and a.note = '寫心得'), '打字項目歸到其他／早上加項';
-  assert (select c.status from homework_checks c join homework_assignments a on a.id = c.assignment_id
-          where a.note = '寫心得' and c.student_id = s3) = 'missing', '請假也記缺交';
+                 where i.subject = '其他' and i.name = '寫心得'), '打字項目照抄名稱';
+  assert (select c.status from homework_checks c join homework_assignments a on a.id = c.assignment_id join homework_items i on i.id = a.item_id
+          where i.name = '寫心得' and c.student_id = s3) = 'missing', '請假也記缺交';
   assert morning_transfer_mine() = 0, '轉過不會再轉';
   -- 既有資料不變
   assert (select count(*) from homework_checks where assignment_id = '2e000000-0000-0000-0000-000000000001') = 1, '既有作業紀錄不變';
