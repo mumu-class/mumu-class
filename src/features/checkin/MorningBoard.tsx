@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { SUBJECTS, useClassData } from "../../lib/classData";
 import type { Student } from "../../lib/types";
 import { ErrorBox, Loading } from "../../shared/ui";
@@ -17,7 +18,8 @@ const hhmm = (t: string) => t.slice(0, 5);
 
 /**
  * 早上打卡台（老師需求 2026-12-19）：學生先點自己的座號，跳出自己的項目逐項打勾；
- * 09:55（可改）前算準時，之後算逾時；17:00 把當天加項沒完成的人記到作業小管家（缺交）。
+ * 09:55（可改）前算準時，之後算逾時；期限到時「今天加做」還有人沒完成，搬到一般打卡台（任務打卡）繼續補交；
+ * 17:05 封存（一般打卡台 6 格都滿而沒搬走的加項，照舊把沒完成的人記到作業小管家）。
  */
 export function MorningBoard() {
   const { cls, students } = useClassData();
@@ -64,13 +66,16 @@ type Mut = ReturnType<typeof useMorningMutations>;
 
 function MorningToday({ day, students, teacher, m }: { day: MorningDay; students: Student[]; teacher: boolean; m: Mut }) {
   const toast = useToast();
-  const items = useMemo(() => sortItems(day.morning_items), [day.morning_items]);
+  const all = useMemo(() => sortItems(day.morning_items), [day.morning_items]);
+  // 搬到一般打卡台的加項：學生不在這裡打卡
+  const items = useMemo(() => all.filter((i) => !i.moved_at), [all]);
+  const moved = useMemo(() => all.filter((i) => i.moved_at), [all]);
   const done = useMemo(() => new Map(day.morning_marks.map((x) => [`${x.item_id}|${x.student_id}`, x])), [day.morning_marks]);
   const leave = useMemo(() => new Set(day.morning_leaves.map((l) => l.student_id)), [day.morning_leaves]);
   const [open, setOpen] = useState<Student | null>(null);
   const [pendingCancel, setPendingCancel] = useState<{ item: MorningItem; s: Student } | null>(null);
   const locked = day.status !== "open";
-  const deadline = items[0]?.deadline ? hhmm(items[0].deadline) : MORNING_DEADLINE;
+  const deadline = all[0]?.deadline ? hhmm(all[0].deadline) : MORNING_DEADLINE;
 
   const tap = async (item: MorningItem, s: Student, isDone: boolean, onOk?: () => void) => {
     const r = await m.setDone.mutateAsync({ itemId: item.id, studentId: s.id, done: !isDone }).catch(() => null);
@@ -84,12 +89,17 @@ function MorningToday({ day, students, teacher, m }: { day: MorningDay; students
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h2 className="text-2xl font-black">早上打卡台</h2>
         <span className="font-bold text-muted">{day.date}・{deadline} 前完成算準時</span>
-        {locked && <span className="chip">已過 17:00，已記到作業小管家</span>}
+        {locked && <span className="chip">已過 17:05，今天的早上打卡台已封存</span>}
       </div>
+      {moved.length > 0 && (
+        <p className="rounded-xl border-2 border-gold-soft bg-gold-soft/40 p-3 font-bold">
+          已移到 <Link className="underline" to="/checkin">任務打卡</Link>：{moved.map((i) => i.name).join("、")}（還沒交的請到那邊打卡）
+        </p>
+      )}
 
       <MorningSeatGrid students={students} items={items} done={done} leave={leave} onOpen={setOpen} />
 
-      {teacher && <MorningTeacher day={day} items={items} students={students} m={m} locked={locked} deadline={deadline} />}
+      {teacher && <MorningTeacher day={day} items={all} students={students} m={m} locked={locked} deadline={deadline} />}
 
       {open && (
         <MorningPanel student={open} items={items} done={done} locked={locked}
@@ -165,7 +175,7 @@ function MorningPanel({ student, items, done, locked, onTap, onClose }: {
           <h2 className="text-2xl font-black"><span className="tabular-nums">{pad2(student.student_no)}</span> {student.name_zh}</h2>
           <button type="button" className="btn-primary px-5! py-3! text-lg" onClick={onClose}>完成</button>
         </div>
-        {locked && <p className="mb-2 text-sm font-bold text-late-ink">已過 17:00，只能查看。</p>}
+        {locked && <p className="mb-2 text-sm font-bold text-late-ink">已過 17:05，只能查看。</p>}
         <div className="-mx-1 space-y-3 overflow-y-auto px-1" onScroll={touch}>
           {groups.filter(([, list]) => list.length).map(([title, list]) => (
             <section key={title}>
@@ -215,7 +225,8 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
 }) {
   const toast = useToast();
   const { items: hwItems } = useClassData();
-  const missing = useMemo(() => morningMissing(day, students), [day, students]);
+  // 已搬到一般打卡台的不列（那邊有自己的未完成名單）
+  const missing = useMemo(() => morningMissing(day, students, new Set(items.filter((i) => !i.moved_at).map((i) => i.id))), [day, students, items]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", detail: "" });
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
@@ -273,6 +284,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={it.kind === "extra" ? "chip" : "chip-on"}>{it.kind === "extra" ? "加做" : "固定"}</span>
                       <span className="min-w-0 flex-1 font-bold">{it.name}{it.kind === "extra" && it.homework_item_id === null && <span className="ml-1 text-xs text-muted">（自己打的）</span>}</span>
+                      {it.moved_at ? <span className="text-sm font-bold text-muted">已移到任務打卡</span> : <>
                       <button type="button" className="btn px-3! py-1! text-sm" onClick={() => { setEditing(it.id); setDraft({ name: it.name, detail: it.detail }); }}>修改</button>
                       {it.kind === "extra" && (confirmDel === it.id ? (
                         <>
@@ -283,6 +295,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
                       ) : (
                         <button type="button" className="btn px-3! py-1! text-sm text-rose-ink" onClick={() => setConfirmDel(it.id)}>直接清除</button>
                       ))}
+                      </>}
                     </div>
                   )}
                 </li>
@@ -293,7 +306,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
           <div>
             <div>
               <h4 className="font-black">今天加做（訂正、寫東西…）</h4>
-              <p className="text-xs text-muted">先從作業清單選；17:00 還沒完成的會記到作業小管家（缺交）</p>
+              <p className="text-xs text-muted">先從作業清單選；{deadline} 還有人沒完成會移到任務打卡，17:05 還沒完成的記到作業小管家（缺交）</p>
               <div className="mt-1 flex flex-wrap gap-2">
                 <select className="input max-w-full flex-1" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="從作業清單選">
                   <option value="">從作業清單選…</option>

@@ -6,17 +6,22 @@ import { useToast } from "../../shared/Toast";
 import { ErrorBox, Loading } from "../../shared/ui";
 import { isRejected, useArchiveTasks, useOpenTasks, useSetDone, useUndo } from "./api";
 import { useClassroom } from "./classroom";
+import { useMorningTransferCatchup } from "./morningApi";
 import { withLiveNames } from "./logic/stats";
 import { createTapGuard } from "./logic/tapGuard";
 import { TaskCard } from "./TaskCard";
 import { TaskEditor } from "./TaskEditor";
 
-const SLOTS = [1, 2, 3, 4];
+const SLOTS = [1, 2, 3, 4, 5, 6];
 type LastAction = { eventId: number; taskId: string; studentId: string; label: string };
 
-/** 一般任務打卡台（M01）：最多 4 項任務，點名字打卡，再點一次取消 */
+/**
+ * 一般任務打卡台（M01）：最多 6 項任務，點名字打卡，再點一次取消。
+ * 早上加項到期限（09:55）還有人沒完成會搬過來；每個上課日 17:05 還沒完成的轉到作業小管家並自動封存
+ */
 export function CheckinBoard() {
   const { cls, allStudents } = useClassData();
+  useMorningTransferCatchup(cls.id);
   const q = useOpenTasks(cls.id, true);
   const setDone = useSetDone(cls.id);
   const undo = useUndo(cls.id);
@@ -70,7 +75,7 @@ export function CheckinBoard() {
         <button type="button" className="btn py-1" disabled={!last || undo.isPending} onClick={runUndo}>
           ↶ {last ? `復原：${last.label}` : "復原上一步"}
         </button>
-        <span className="text-xs text-muted">綠色 ✓ 已完成・白色 未完成・灰色「免」免交・點名字打卡，再點一次取消</span>
+        <span className="text-xs text-muted">綠色 ✓ 已完成・白色 未完成・灰色「免」免交・點名字打卡，再點一次取消・17:05 沒完成的轉到作業小管家</span>
         {canTeach && tasks.length > 0 && (
           <button type="button" className="btn-primary ml-auto py-1" onClick={() => setConfirmRound(true)}>封存本輪紀錄</button>
         )}

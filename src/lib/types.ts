@@ -30,6 +30,10 @@ export type CheckinMark = {
 export type CheckinTask = {
   id: string; class_id: string; slot: number; name: string; task_date: string; due_date: string | null; note: string;
   status: "open" | "archived"; batch_id: string | null; archived_at: string | null; checkin_task_marks: CheckinMark[];
+  /** 17:05 自動轉作業小管家（上線前建立的是 false，手動封存） */
+  auto_transfer?: boolean;
+  /** 從早上打卡台搬來的 */
+  morning_item_id?: string | null;
 };
 export type CheckinBatch = { id: string; class_id: string; kind: "round" | "single"; title: string; archived_at: string };
 export type CheckinTaskStat = {
