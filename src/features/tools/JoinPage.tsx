@@ -22,6 +22,7 @@ export function JoinPage() {
   const [seat, setSeat] = useState<number | null>(() => { try { const v = Number(sessionStorage.getItem(seatKey)); return v > 0 ? v : null; } catch { return null; } });
   const room = guest.room;
   const seats = room?.state.seats ?? [];
+  const names = room?.state.names ?? {};
   const seatOk = seat !== null && seats.includes(seat);
   useHello(guest.submit, device, seatOk ? seat : null, !!room);
   const choose = (n: number | null) => { unlock(); setSeat(n); try { if (n) sessionStorage.setItem(seatKey, String(n)); else sessionStorage.removeItem(seatKey); } catch { /* */ } };
@@ -35,14 +36,19 @@ export function JoinPage() {
       <Shell icon={room.kind}>
         <Big>點你的座號</Big>
         <div className="mt-4 grid grid-cols-5 gap-3 sm:grid-cols-6">
-          {seats.map((n) => <button key={n} type="button" className="rounded-2xl border-2 border-line bg-sheet py-4 text-3xl font-black tabular-nums active:scale-95" onClick={() => choose(n)}>{pad2(n)}</button>)}
+          {seats.map((n) => (
+            <button key={n} type="button" className="flex min-h-20 flex-col items-center justify-center rounded-2xl border-2 border-line bg-sheet px-1 py-3 active:scale-95" onClick={() => choose(n)}>
+              <span className="text-3xl font-black tabular-nums">{pad2(n)}</span>
+              {names[n] && <span className="max-w-full truncate text-base font-bold text-muted">{names[n]}</span>}
+            </button>
+          ))}
         </div>
       </Shell>
     );
   }
   const header = (
     <div className="flex items-center justify-between text-lg font-black">
-      <span className="flex items-center gap-2">{room.kind === "buzz" ? <BuzzerIcon size={28} /> : <CloudIcon size={28} />}{pad2(seat!)} 號
+      <span className="flex items-center gap-2">{room.kind === "buzz" ? <BuzzerIcon size={28} /> : <CloudIcon size={28} />}{pad2(seat!)} 號{names[seat!] ? ` ${names[seat!]}` : ""}
         {room.kind === "buzz" && room.state.who === "group" && room.state.groupOf[seat!] ? `・${GROUP_LABEL(room.state.groupOf[seat!])}` : ""}</span>
       <span className={`text-sm ${guest.offline ? "text-rose-ink" : "text-muted"}`}>{guest.offline ? "連線不穩…" : "已連線"}</span>
     </div>
@@ -51,7 +57,7 @@ export function JoinPage() {
     <div className="flex min-h-dvh select-none flex-col bg-paper p-4" style={{ touchAction: "manipulation" }}>
       {header}
       {room.kind === "buzz" ? <BuzzGuest guest={guest} state={room.state} seat={seat!} device={device} /> : <CloudGuest guest={guest} state={room.state} seat={seat!} device={device} />}
-      <button type="button" className="mx-auto mt-6 text-sm font-bold text-muted underline" onClick={() => choose(null)}>不是 {pad2(seat!)} 號？重新選座號</button>
+      <button type="button" className="mx-auto mt-6 text-sm font-bold text-muted underline" onClick={() => choose(null)}>不是 {pad2(seat!)} 號{names[seat!] ? ` ${names[seat!]}` : ""}？重新選座號</button>
     </div>
   );
 }

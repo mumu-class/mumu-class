@@ -61,7 +61,7 @@ export function cardsSentence(cards: ReadCard[], mode: "and" | "or"): string {
 }
 
 // ───────── 抽籤 ─────────
-export type PoolStudent = { id: string; student_no: number; name_zh: string; group: number | null };
+export type PoolStudent = { id: string; student_no: number; name_zh: string; name_en?: string | null; group: number | null };
 
 /** 可以抽的人：排除已抽過、請假（轉出的學生本來就不在名單） */
 export function drawPool(students: PoolStudent[], drawn: Set<string>, leave: Set<string>, group: number | null = null): PoolStudent[] {

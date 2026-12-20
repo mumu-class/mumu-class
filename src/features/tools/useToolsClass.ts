@@ -20,11 +20,14 @@ export function useToolsClass() {
     for (const s of seats.data ?? []) if (s.student_id) seatOf.set(s.student_id, { row: s.row, col: s.col });
     const pool: PoolStudent[] = students.map((s) => {
       const p = seatOf.get(s.id);
-      return { id: s.id, student_no: s.student_no, name_zh: s.name_zh, group: p && layout ? groupNo(p.col, layout.cols) : null };
+      return { id: s.id, student_no: s.student_no, name_zh: s.name_zh, name_en: s.name_en, group: p && layout ? groupNo(p.col, layout.cols) : null };
     });
     const todayLeave = new Set((morning.data?.morning_leaves ?? []).map((l) => l.student_id));
+    // 學生平板上顯示的名字：只用英文名（沒有英文名就只顯示座號）
+    const seatNames: Record<number, string> = {};
+    for (const s of students) if (s.name_en && s.name_en.trim()) seatNames[s.student_no] = s.name_en.trim().slice(0, 30);
     return {
-      students, pool, layout: layout ?? null, seats: seats.data ?? [], seatOf, todayLeave,
+      students, pool, seatNames, layout: layout ?? null, seats: seats.data ?? [], seatOf, todayLeave,
       loading: layouts.isLoading || (!!layout && seats.isLoading),
     };
   }, [students, layout, seats.data, seats.isLoading, layouts.isLoading, morning.data]);

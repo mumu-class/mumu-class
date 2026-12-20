@@ -69,7 +69,8 @@ export function Buzzer() {
   const fouls = mode === "devices" ? remote.fouls : localFouls;
 
   // 學生平板：自動開房間；狀態有變就更新給學生看
-  const roomState: BuzzRoomState = { who, phase: saved.phase === "idle" ? "idle" : "ready", round, seats, groupOf, go_at: goAt ?? undefined, order, fouls };
+  const seatNames = Object.fromEntries(seats.filter((n) => data.seatNames[n]).map((n) => [n, data.seatNames[n]]));
+  const roomState: BuzzRoomState = { who, phase: saved.phase === "idle" ? "idle" : "ready", round, seats, groupOf, go_at: goAt ?? undefined, order, fouls, names: seatNames };
   const roomJson = JSON.stringify(roomState);
   useEffect(() => { if (mode === "devices" && host.canOpen) void host.open(roomState); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [mode, host.canOpen]);
   // 接上已經開著的房間時（例如頁面被重新載入、換了一台 iPad），以房間裡的題目為準，不會把學生平板重設

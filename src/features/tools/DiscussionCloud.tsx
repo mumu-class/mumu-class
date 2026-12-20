@@ -27,6 +27,7 @@ export function DiscussionCloud() {
   const host = useRoomHost<CloudRoomState>(cls.id, "cloud", true, fast);
   const present = data.pool.filter((s) => !data.todayLeave.has(s.id));
   const seats = present.map((s) => s.student_no);
+  const names = Object.fromEntries(seats.filter((n) => data.seatNames[n]).map((n) => [n, data.seatNames[n]]));
   const nameOf = new Map(data.pool.map((s) => [s.student_no, s.name_zh]));
   const st = host.room?.state;
   // 題目草稿、隱藏的答案、顯示姓名都會記住；學生的回應存在資料庫，切到其他畫面再回來會自動補讀
@@ -40,7 +41,7 @@ export function DiscussionCloud() {
   const [, setClock] = useState(0);
   useEffect(() => { const id = window.setInterval(() => setClock((c) => c + 1), 2000); return () => window.clearInterval(id); }, []);
   useEffect(() => {
-    if (host.canOpen) void host.open({ mode: "vote", round: 0, open: false, question: "", options: [], seats });
+    if (host.canOpen) void host.open({ mode: "vote", round: 0, open: false, question: "", options: [], seats, names });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [host.canOpen]);
   // 換 iPad 接上已經開著的房間時，把題目帶回來
@@ -58,7 +59,7 @@ export function DiscussionCloud() {
   const startCollect = async () => {
     if (!host.room) return;
     unlock(); chime(); setHiddenList([]);
-    await host.setState({ mode, round: round + 1, open: true, question: question.trim(), options: mode === "vote" ? cleanOptions : [], seats }, 0);
+    await host.setState({ mode, round: round + 1, open: true, question: question.trim(), options: mode === "vote" ? cleanOptions : [], seats, names }, 0);
   };
   const stopCollect = async () => { if (st) await host.setState({ ...st, open: false }); };
   const label = (seat: number) => `${pad2(seat)}${showNames && nameOf.get(seat) ? ` ${nameOf.get(seat)}` : ""}`;
