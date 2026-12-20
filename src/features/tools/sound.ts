@@ -80,3 +80,6 @@ export const bloom = () => [523, 659, 784, 988, 1175, 1568].forEach((f, i) => to
 export const shh = () => { noise(0, 0.9, 0.35, 5000); };
 /** 鼓聲（抽籤進行中） */
 export const drum = () => { tone(140, 0, 0.12, "sine", 0.6, 70); noise(0, 0.05, 0.25, 2000); };
+/** 搶答倒數的「逼」（3、2、1 各一聲；最後一聲高一點） */
+export const BEEP_MS = 250;
+export const beep = (last = false) => tone(last ? 1175 : 880, 0, BEEP_MS / 1000, "square", 0.32);

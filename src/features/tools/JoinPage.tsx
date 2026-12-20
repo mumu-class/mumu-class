@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { GROUP_LABEL, pad2 } from "./logic/tools";
 import { deviceId, useHello, useRoomGuest, validCode } from "./roomApi";
 import { IDEA_LIMIT, type BuzzRoomState, type CloudRoomState } from "./roomTypes";
-import { buzz, chime, fanfare, tick, unlock } from "./sound";
+import { BEEP_MS, buzz, chime, fanfare, tick, unlock } from "./sound";
 import { BuzzerIcon, CloudIcon } from "./ToolIcons";
 
 type Guest = ReturnType<typeof useRoomGuest>;
@@ -69,6 +69,9 @@ function BuzzGuest({ guest, state, seat, device }: { guest: Guest; state: BuzzRo
   // 等待開始時每 0.1 秒看一下時間，到了就顯示「搶！」
   useEffect(() => { if (state.phase !== "ready") return; const id = window.setInterval(() => setTick((t) => t + 1), 100); return () => window.clearInterval(id); }, [state.phase, state.round]);
   const go = state.phase === "ready" && !!state.go_at && guest.serverNow() >= state.go_at;
+  // 老師 iPad「逼、逼、逼」倒數時，平板上同步顯示 3、2、1
+  const left = state.phase === "ready" && state.go_at ? state.go_at - guest.serverNow() : 0;
+  const digit = left <= 0 ? null : left > 1000 + BEEP_MS ? 3 : left > BEEP_MS ? 2 : 1;
   const myKey = state.who === "group" ? (state.groupOf[seat] ? `g${state.groupOf[seat]}` : null) : `n${seat}`;
   const rank = myKey ? state.order.indexOf(myKey) : -1;
   const foul = myKey ? state.fouls.includes(myKey) : false;
@@ -84,14 +87,14 @@ function BuzzGuest({ guest, state, seat, device }: { guest: Guest; state: BuzzRo
     try { navigator.vibrate?.(60); } catch { /* */ }
   };
   const msg = foul ? "太早按了，這題犯規" : rank === 0 ? "🎉 你搶到了！" : rank > 0 ? `你是第 ${rank + 1} 個` : winner ? `${winnerLabel}搶到了` :
-    state.phase === "idle" ? "等老師按開始" : !go ? "準備……（還不能按）" : pressedRound === state.round ? "送出了！" : "搶！";
+    state.phase === "idle" ? "等老師按開始" : !go ? (digit ? `${digit}……（還不能按）` : "準備……（還不能按）") : pressedRound === state.round ? "送出了！" : "搶！";
   const color = foul ? "bg-paper text-muted" : rank === 0 ? "bg-sage text-white" : go && canPress ? "bg-rose" : state.phase === "ready" ? "bg-gold-soft" : "bg-sage-soft";
   return (
     <>
       <p className="mt-3 text-center text-3xl font-black" aria-live="assertive">{msg}</p>
       <button type="button" onPointerDown={(e) => { e.preventDefault(); onPress(); }} disabled={!canPress}
         className={`mx-auto mt-6 aspect-square w-full max-w-[min(80vw,58vh)] rounded-full border-8 border-ink/70 text-6xl font-black shadow-xl transition active:scale-95 disabled:opacity-90 ${color}`}>
-        {rank === 0 ? "第 1！" : canPress ? "按！" : "•"}
+        {rank === 0 ? "第 1！" : !go && digit && canPress ? digit : canPress ? "按！" : "•"}
       </button>
     </>
   );

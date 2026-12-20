@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useClassData } from "../../lib/classData";
 import { GROUP_LABEL, buzzResult, pad2 } from "./logic/tools";
-import { buzz, chime, fanfare, tick, unlock } from "./sound";
+import { BEEP_MS, beep, buzz, chime, fanfare, tick, unlock } from "./sound";
 import { Segmented, ToolFrame } from "./ToolFrame";
 import { BuzzerIcon } from "./ToolIcons";
 import { useToolsClass } from "./useToolsClass";
@@ -13,6 +13,9 @@ import { usePersisted } from "./usePersisted";
 type Mode = "ipad" | "devices" | "teacher";
 type Who = "group" | "class";
 type Contestant = { key: string; label: string; sub: string };
+/** 3、2、1 三聲「逼」，第三聲結束的瞬間開放搶（老師需求） */
+const GO_DELAY = 2000 + BEEP_MS;
+type LogEntry = { round: number; at: number; mode: Mode; who: Who; order: string[]; fouls: string[] };
 const GROUP_TONES = ["bg-rose", "bg-gold-soft", "bg-sage-soft", "bg-[#e3ecec]", "bg-late-soft", "bg-[#efe6f2]", "bg-rose", "bg-gold-soft", "bg-sage-soft", "bg-[#e3ecec]"];
 
 /**
@@ -28,6 +31,10 @@ export function Buzzer() {
   // 全部記住（老師切到電子書等其他畫面再回來、iPad 重新載入頁面都不會重來），只有按「開始／下一題」才換題
   type Saved = { mode: Mode; who: Who; phase: "idle" | "ready" | "go"; round: number; goAt: number | null; order: string[]; fouls: string[] };
   const [saved, setSaved] = usePersisted<Saved>(`mumu.tools.buzzer.${cls.id}`, { mode: "ipad", who: "group", phase: "idle", round: 0, goAt: null, order: [], fouls: [] }, "local");
+  // 搶答紀錄：每一題的先後順序（老師需求：依次序記錄下來），按「清除紀錄」才清空
+  const [log, setLog] = usePersisted<LogEntry[]>(`mumu.tools.buzzer.log.${cls.id}`, [], "local");
+  const [showLog, setShowLog] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const { mode, who, round, goAt } = saved;
   const localOrder = saved.order, localFouls = saved.fouls;
   const patch = (x: Partial<Saved>) => setSaved((v) => ({ ...v, ...x }));
@@ -36,14 +43,19 @@ export function Buzzer() {
   // 「準備」到時間就變成「搶！」（學生平板用伺服器時間；iPad 搶按用這台的時間）
   const clockNow = () => (mode === "devices" ? host.serverNow() : Date.now());
   const phase: Saved["phase"] = saved.phase === "ready" && goAt !== null && clockNow() >= goAt ? "go" : saved.phase;
+  // 倒數數字：3 → 2 → 1，每換一個數字「逼」一聲；第三聲結束就開放搶
+  const left = saved.phase === "ready" && goAt !== null ? goAt - clockNow() : null;
+  const digit = left === null || left <= 0 ? null : left > 1000 + BEEP_MS ? 3 : left > BEEP_MS ? 2 : 1;
   useEffect(() => {
     if (saved.phase !== "ready" && mode !== "devices") return;
-    const id = window.setInterval(() => setClock((c) => c + 1), saved.phase === "ready" ? 100 : 2000);
+    const id = window.setInterval(() => setClock((c) => c + 1), saved.phase === "ready" ? 40 : 2000);
     return () => window.clearInterval(id);
   }, [saved.phase, mode]);
+  const prevDigit = useRef(digit);
+  useEffect(() => { if (digit !== null && digit !== prevDigit.current) beep(digit === 1); prevDigit.current = digit; }, [digit]);
   const prevPhase = useRef(phase);
   useEffect(() => {
-    if (prevPhase.current === "ready" && phase === "go") { if (mode === "devices") tick(true); else fanfare(); }
+    if (prevPhase.current === "ready" && phase === "go") fanfare();
     prevPhase.current = phase;
   }, [phase, mode]);
   const live = useRef({ phase, order: localOrder, fouls: localFouls });
@@ -67,6 +79,17 @@ export function Buzzer() {
   const remote = mode === "devices" && saved.phase !== "idle" ? buzzResult(host.events, round, goAt, keyOfSeat) : { order: [], fouls: [] };
   const order = mode === "devices" ? remote.order : localOrder;
   const fouls = mode === "devices" ? remote.fouls : localFouls;
+  // 這一題有人搶（或犯規）就寫進紀錄；同一題後面再搶的人會補上
+  const logKey = `${round}|${order.join(",")}|${fouls.join(",")}`;
+  useEffect(() => {
+    if (round === 0 || (!order.length && !fouls.length)) return;
+    setLog((l) => {
+      const i = l.findIndex((e) => e.round === round);
+      const entry: LogEntry = { round, at: i >= 0 ? l[i].at : Date.now(), mode, who, order, fouls };
+      return i >= 0 ? l.map((e, j) => (j === i ? entry : e)) : [...l, entry].slice(-200);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [logKey]);
 
   // 學生平板：自動開房間；狀態有變就更新給學生看
   const seatNames = Object.fromEntries(seats.filter((n) => data.seatNames[n]).map((n) => [n, data.seatNames[n]]));
@@ -104,8 +127,7 @@ export function Buzzer() {
     unlock();
     const next = round + 1;
     if (mode === "teacher") { chime(); patch({ round: next, phase: "go", goAt: null, order: [], fouls: [] }); return; }
-    const delay = Math.round(1500 + Math.random() * 2000);
-    tick();
+    const delay = GO_DELAY;
     if (mode === "devices") {
       patch({ round: next, phase: "ready", goAt: null, order: [], fouls: [] });
       const at = await host.setState({ ...roomState, phase: "ready", round: next, order: [], fouls: [], go_at: undefined }, delay);
@@ -131,7 +153,8 @@ export function Buzzer() {
   const online = onlineSeats(host.events, host.serverNow());
 
   return (
-    <ToolFrame title="搶答器" icon={<BuzzerIcon size={34} />}>
+    <ToolFrame title="搶答器" icon={<BuzzerIcon size={34} />}
+      actions={<button type="button" className={`${showLog ? "chip-on" : "chip"} px-3! py-2!`} onClick={() => setShowLog(!showLog)}>搶答紀錄{log.length ? `（${log.length}）` : ""}</button>}>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented label="玩法" value={mode} onChange={switchMode} options={[{ value: "ipad", label: "學生到 iPad 搶按" }, { value: "devices", label: "學生用自己的平板" }, { value: "teacher", label: "老師按順序記錄" }]} />
         <Segmented label="誰來搶" value={who} onChange={(w) => patch({ who: w, order: [], fouls: [], phase: "idle", goAt: null })} options={[{ value: "group", label: "分組搶" }, { value: "class", label: mode === "teacher" ? "個人（座號）" : "全班搶" }]} />
@@ -146,10 +169,10 @@ export function Buzzer() {
       )}
 
       <div className={`mt-3 rounded-2xl p-3 text-center font-black ${phase === "ready" ? "bg-gold-soft" : phase === "go" ? (winner ? "bg-sage-soft" : "bg-rose") : "bg-paper"}`} aria-live="assertive"
-        style={{ fontSize: "clamp(32px, 5vw, 64px)" }}>
+        style={{ fontSize: "clamp(32px, 6.0cqi, 64px)" }}>
         {phase === "idle" ? (mode === "teacher" ? "按「開始」，學生舉手，老師依先後點選" : "按「開始」，聽到聲音再搶！")
           : winner ? <span className="tool-pop inline-block">🎉 {winner.label}{who === "class" ? ` ${winner.sub}` : ""} 搶到了！</span>
-          : phase === "ready" ? "準備……（先按算犯規）"
+          : phase === "ready" ? (digit !== null ? <span key={digit} className="tool-pop inline-block">{digit}<span className="ml-3 text-[0.45em] text-muted">（先按算犯規）</span></span> : "準備……")
           : mode === "teacher" ? "誰先舉手？" : "搶！"}
       </div>
 
@@ -161,17 +184,23 @@ export function Buzzer() {
       )}
       {fouls.length > 0 && <p className="mt-1 text-lg font-bold text-rose-ink">犯規（這題不能搶）：{fouls.map((k) => byKey.get(k)?.label).join("、")}</p>}
 
-      <div className={`mt-3 grid flex-1 gap-3 ${who === "group" ? "grid-cols-2 md:grid-cols-3" : "grid-cols-5 sm:grid-cols-6 lg:grid-cols-8"}`}>
+      {showLog && <BuzzLog log={log} byKey={byKey} onClear={() => setConfirmClear(true)} confirming={confirmClear}
+        onConfirm={() => { setLog([]); setConfirmClear(false); }} onCancel={() => setConfirmClear(false)} />}
+
+      {/* 分組：六組排成同一列、放在畫面下方，學生都按得到（老師需求）；全班：依座號排 */}
+      {who === "group" && <div className="flex-1" />}
+      <div className={`mt-3 grid gap-3 ${who === "group" ? "" : "flex-1 grid-cols-5 @xl:grid-cols-6 @4xl:grid-cols-8"}`}
+        style={who === "group" ? { gridTemplateColumns: `repeat(${contestants.length}, minmax(0, 1fr))` } : undefined}>
         {contestants.map((c, i) => {
           const rank = order.indexOf(c.key);
           const foul = fouls.includes(c.key);
           const inner = (
             <>
-              <span className={who === "group" ? "text-5xl" : "text-3xl tabular-nums"}>{c.label}</span>
-              <span className={`${who === "group" ? "text-xl" : "text-sm"} max-w-full truncate px-1 font-bold opacity-80`}>{foul ? "犯規" : rank >= 0 ? `第 ${rank + 1}` : c.sub}</span>
+              <span className={who === "group" ? "whitespace-nowrap text-[clamp(17px,3.6cqi,48px)] leading-tight" : "text-3xl tabular-nums"}>{c.label}</span>
+              <span className={`${who === "group" ? "text-[clamp(12px,1.8cqi,20px)]" : "text-sm"} max-w-full truncate px-1 font-bold opacity-80`}>{foul ? "犯規" : rank >= 0 ? `第 ${rank + 1}` : c.sub}</span>
             </>
           );
-          const cls2 = `relative flex touch-manipulation select-none flex-col items-center justify-center rounded-2xl border-4 font-black transition ${who === "group" ? (mode === "devices" ? "min-h-[12vh]" : "min-h-[18vh]") : "min-h-20"} ${
+          const cls2 = `relative flex touch-manipulation select-none flex-col items-center justify-center rounded-2xl border-4 font-black transition ${who === "group" ? (mode === "devices" ? "min-h-[12vh]" : "min-h-[min(30vh,260px)]") : "min-h-20"} ${
             rank === 0 ? "tool-pop border-sage bg-sage text-white" : rank > 0 ? "border-sage/50 bg-sage-soft" : foul ? "border-dashed border-rose-ink/60 bg-paper opacity-60" : `border-transparent ${who === "group" ? GROUP_TONES[i % GROUP_TONES.length] : "border-line bg-sheet"}`}`;
           return mode !== "devices"
             ? <button key={c.key} type="button" onPointerDown={(e) => { e.preventDefault(); press(c.key); }} className={`${cls2} active:scale-95`}>{inner}</button>
@@ -198,6 +227,35 @@ export function JoinPanel({ code, status, online, onRenew }: { code?: string; st
         {online.dup.length > 0 && <p className="font-bold text-rose-ink">有兩台平板選了同一個座號：{online.dup.map(pad2).join("、")}，請學生重新選</p>}
         <button type="button" className="text-sm font-bold text-muted underline" onClick={onRenew}>關閉這個房間、換新的（舊的 QR code 失效）</button>
       </div>
+    </div>
+  );
+}
+
+/** 搶答紀錄：每一題的先後順序，新的在上面 */
+function BuzzLog({ log, byKey, onClear, confirming, onConfirm, onCancel }: {
+  log: LogEntry[]; byKey: Map<string, Contestant>; onClear: () => void; confirming: boolean; onConfirm: () => void; onCancel: () => void;
+}) {
+  const label = (k: string) => { const c = byKey.get(k); if (!c) return k.startsWith("g") ? GROUP_LABEL(Number(k.slice(1))) : pad2(Number(k.slice(1))); return k.startsWith("n") ? `${c.label} ${c.sub}` : c.label; };
+  const time = (t: number) => new Date(t).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return (
+    <div className="card mt-3 max-h-[40vh] overflow-auto p-3" role="region" aria-label="搶答紀錄">
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="text-lg font-black">搶答紀錄（{log.length} 題）</h3>
+        {log.length > 0 && (confirming ? <span className="ml-auto flex items-center gap-2 text-sm font-bold">要清除全部紀錄嗎？<button type="button" className="btn px-3! py-1!" onClick={onCancel}>不要</button><button type="button" className="btn-primary bg-rose-ink px-3! py-1!" onClick={onConfirm}>確定清除</button></span>
+          : <button type="button" className="ml-auto text-sm font-bold text-muted underline" onClick={onClear}>清除紀錄</button>)}
+      </div>
+      {log.length === 0 ? <p className="text-muted">還沒有紀錄。每一題有人搶答後，會自動依順序記在這裡。</p> : (
+        <ol className="space-y-1.5">
+          {[...log].reverse().map((e) => (
+            <li key={e.round} className="rounded-lg bg-paper px-3 py-2">
+              <span className="mr-2 font-black">第 {e.round} 題</span>
+              <span className="mr-2 text-sm text-muted">{time(e.at)}・{e.who === "group" ? "分組" : "個人"}{e.mode === "devices" ? "・平板" : e.mode === "teacher" ? "・老師記錄" : ""}</span>
+              <span className="font-bold">{e.order.map((k, i) => `${i + 1}. ${label(k)}`).join("　")}</span>
+              {e.fouls.length > 0 && <span className="ml-2 text-sm font-bold text-rose-ink">犯規：{e.fouls.map(label).join("、")}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

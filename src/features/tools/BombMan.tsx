@@ -57,7 +57,7 @@ export function BombMan() {
 
   return (
     <ToolFrame title="炸彈超人" icon={<BombIcon size={34} />}>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 @2xl:grid-cols-2">
         <Slot title="座號" value={rollNo ?? (student ? pad2(student.student_no) : "?")} sub={rollNo ? "" : student?.name_zh ?? ""} rolling={!!rollNo}
           button={<button type="button" className="btn px-5! py-3! text-xl" onClick={() => roll(true, false)}>抽座號</button>} />
         <Slot title="圖形" value={rollPat ?? pattern ?? "?"} sub={rollPat ? "" : pattern ? PATTERN_TIP[pattern] : ""} rolling={!!rollPat}
@@ -105,7 +105,7 @@ function Slot({ title, value, sub, rolling, button }: { title: string; value: st
     <div className={`card flex items-center gap-4 p-4 ${rolling ? "border-2 border-gold-soft" : ""}`}>
       <div className="flex-1 text-center">
         <div className="text-base font-black text-muted">{title}</div>
-        <div className={`font-black leading-none tabular-nums ${rolling ? "text-muted" : "text-ink"}`} style={{ fontSize: "clamp(56px, 8vw, 110px)" }}>{value}</div>
+        <div className={`font-black leading-none tabular-nums ${rolling ? "text-muted" : "text-ink"}`} style={{ fontSize: "clamp(56px, 9.6cqi, 110px)" }}>{value}</div>
         <div className="h-8 text-2xl font-black text-muted">{sub}</div>
       </div>
       {button}

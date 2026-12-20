@@ -32,9 +32,9 @@ export function Stopwatch() {
 
   return (
     <ToolFrame title="碼表" icon={<StopwatchIcon size={34} />}>
-      <div className="grid flex-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid flex-1 gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col items-center justify-center gap-6">
-          <div className="font-black tabular-nums leading-none" style={{ fontSize: "clamp(64px, 12vw, 190px)" }}>{formatStopwatch(elapsed)}</div>
+          <div className="font-black tabular-nums leading-none" style={{ fontSize: "clamp(64px, 14.4cqi, 190px)" }}>{formatStopwatch(elapsed)}</div>
           {laps.length > 0 && <div className="text-3xl font-bold text-muted tabular-nums">第 {laps.length + 1} 圈　{formatStopwatch(current)}</div>}
           <div className="flex flex-wrap justify-center gap-3">
             {running ? (

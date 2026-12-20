@@ -1,9 +1,14 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { unlock, useSoundOn } from "./sound";
 
+/** 在「組合畫面」裡：工具放在面板中，外框變精簡（沒有返回、音效與全螢幕由組合畫面統一控制） */
+export const EmbeddedContext = createContext(false);
+export const useEmbedded = () => useContext(EmbeddedContext);
+
 /** 每個小工具共用的外框：返回工具箱、音效開關、全螢幕。內容區盡量大，方便 iPad 鏡像投影 */
 export function ToolFrame({ title, icon, children, actions }: { title: string; icon: ReactNode; children: ReactNode; actions?: ReactNode }) {
+  const embedded = useEmbedded();
   const [sound, setSound] = useSoundOn();
   // 全螢幕：一律切成「只顯示這個工具」的畫面（蓋住選單）；瀏覽器支援時順便進入系統全螢幕。
   // iPad 的 Safari 不一定支援系統全螢幕，所以不能只靠它。
@@ -19,8 +24,19 @@ export function ToolFrame({ title, icon, children, actions }: { title: string; i
     setFull(true);
     try { if (el.requestFullscreen) void el.requestFullscreen().catch(() => {}); else el.webkitRequestFullscreen?.(); } catch { /* 不支援就只用畫面上的全螢幕 */ }
   };
+  if (embedded) {
+    return (
+      <div className="tool-frame @container flex h-full min-h-0 flex-col gap-2" onPointerDown={unlock}>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="flex items-center gap-1.5 text-lg font-black">{icon}{title}</h2>
+          {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      </div>
+    );
+  }
   return (
-    <div className={`tool-frame flex min-h-[calc(100dvh-8rem)] flex-col gap-4 ${full ? "fixed inset-0 z-50 overflow-auto bg-paper p-6" : ""}`} onPointerDown={unlock}>
+    <div className={`tool-frame @container flex min-h-[calc(100dvh-8rem)] flex-col gap-4 ${full ? "fixed inset-0 z-50 overflow-auto bg-paper p-6" : ""}`} onPointerDown={unlock}>
       <div className="flex flex-wrap items-center gap-2">
         {!full && <Link to="/tools" className="btn px-3! py-2!">← 工具箱</Link>}
         <h1 className="flex items-center gap-2 text-2xl font-black">{icon}{title}</h1>

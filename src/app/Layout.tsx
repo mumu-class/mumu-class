@@ -5,6 +5,7 @@ import { useClassroom } from "../features/checkin/classroom";
 import { ClassProvider, useClassQuery, useItemsQuery, useStudentsQuery } from "../lib/classData";
 import { SaveStatus } from "../shared/SaveStatus";
 import { ErrorBox, Loading } from "../shared/ui";
+import { ErrorBoundary } from "../shared/ErrorBoundary";
 import { Setup } from "./Setup";
 
 // short：手機底部分頁的名稱（8 格，每格約 40–48px，放不下 5 個字）
@@ -58,7 +59,7 @@ export function Layout() {
   const path = useLocation().pathname;
   const wide = path.startsWith("/planner") || path.startsWith("/checkin");
   // 教室模式：iPad 投到白板給全班操作，不顯示工作台的選單（設計 §3.2）
-  if (classroom) return <div className="min-h-dvh"><Outlet /></div>;
+  if (classroom) return <div className="min-h-dvh"><ErrorBoundary resetKey={path}><Outlet /></ErrorBoundary></div>;
   return (
     <div className="min-h-screen md:flex">
       <aside className={`print:hidden hidden md:flex md:flex-col md:border-r md:border-line md:bg-sheet md:sticky md:top-0 md:h-screen ${collapsed ? "md:w-16 md:p-2" : "md:w-52 md:p-4"}`}>
@@ -84,7 +85,7 @@ export function Layout() {
           <SaveStatus />
         </header>
         <main className={`mx-auto px-4 pb-28 pt-4 md:pb-10 ${wide ? "" : "max-w-6xl"}`}>
-          <Outlet />
+          <ErrorBoundary resetKey={path}><Outlet /></ErrorBoundary>
         </main>
       </div>
 

@@ -9,3 +9,5 @@ export type CloudRoomState = {
   mode: CloudMode; round: number; open: boolean; question: string; options: string[]; seats: number[]; go_at?: number; names?: SeatNames;
 };
 export const IDEA_LIMIT = 5;
+/** 大風吹朗讀卡（手機遙控、iPad 投影）：covered＝先蓋住，revealed＝已揭曉 */
+export type CardsRoomState = { picked: string[]; mode: "and" | "or"; covered: boolean; revealed: boolean };

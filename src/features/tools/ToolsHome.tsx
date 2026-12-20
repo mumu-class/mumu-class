@@ -18,7 +18,10 @@ export type ToolKey = typeof TOOLS[number]["key"];
 export function ToolsHome() {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-black">課堂工具箱</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-black">課堂工具箱</h1>
+        <Link to="/tools/combo" className="btn-primary ml-auto px-5! py-3! text-lg">🧩 組合畫面：同時開好幾個工具</Link>
+      </div>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {TOOLS.map((t) => {
           const Ic = TOOL_ICONS[t.key];
