@@ -9,7 +9,7 @@ import { NoonSettingsSection } from "../checkin/NoonSettingsSection";
 import { downloadText } from "../coins/logic/money";
 import { useToast } from "../../shared/Toast";
 import { PageTitle } from "../../shared/ui";
-import { parseRoster } from "./logic/parseRoster";
+import { maskName, parseRoster } from "./logic/parseRoster";
 import { ClassSection } from "./ClassSection";
 
 export function SettingsPage() {
@@ -67,7 +67,7 @@ function RosterSection() {
             <input aria-label="座號" type="number" className="input" defaultValue={s.student_no}
               onBlur={(e) => Number(e.target.value) !== s.student_no && Number(e.target.value) > 0 && update.mutate({ id: s.id, patch: { student_no: Number(e.target.value) } })} />
             <input aria-label="中文名" className="input" defaultValue={s.name_zh}
-              onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== s.name_zh && update.mutate({ id: s.id, patch: { name_zh: e.target.value.trim() } })} />
+              onBlur={(e) => { const v = maskName(e.target.value); if (!v) return; e.target.value = v; if (v !== s.name_zh) update.mutate({ id: s.id, patch: { name_zh: v } }); }} />
             <input aria-label="英文名" className="input" defaultValue={s.name_en ?? ""}
               onBlur={(e) => e.target.value.trim() !== (s.name_en ?? "") && update.mutate({ id: s.id, patch: { name_en: e.target.value.trim() || null } })} />
             {s.left_at
@@ -85,6 +85,7 @@ function RosterSection() {
         <div className="mt-2 flex items-center gap-3">
           <button className="btn-primary" disabled={!parsed.rows.length || parsed.errors.length > 0 || add.isPending} onClick={() => add.mutate()}>新增 {parsed.rows.length} 位</button>
           {parsed.errors.length > 0 && <span className="text-sm text-rose-ink">第 {parsed.errors.join("、")} 行無法辨識</span>}
+          {parsed.rows.length > 0 && parsed.errors.length === 0 && <span className="text-sm text-muted">會存成：{parsed.rows.slice(0, 4).map((r) => `${r.student_no} ${r.name_zh}`).join("、")}{parsed.rows.length > 4 ? "…" : ""}（中間字自動改成 o）</span>}
         </div>
       </div>
     </section>

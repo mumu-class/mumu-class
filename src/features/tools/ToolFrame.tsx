@@ -5,17 +5,19 @@ import { unlock, useSoundOn } from "./sound";
 /** 每個小工具共用的外框：返回工具箱、音效開關、全螢幕。內容區盡量大，方便 iPad 鏡像投影 */
 export function ToolFrame({ title, icon, children, actions }: { title: string; icon: ReactNode; children: ReactNode; actions?: ReactNode }) {
   const [sound, setSound] = useSoundOn();
+  // 全螢幕：一律切成「只顯示這個工具」的畫面（蓋住選單）；瀏覽器支援時順便進入系統全螢幕。
+  // iPad 的 Safari 不一定支援系統全螢幕，所以不能只靠它。
   const [full, setFull] = useState(false);
   useEffect(() => {
-    const f = () => setFull(!!document.fullscreenElement);
+    const f = () => { if (!document.fullscreenElement) setFull(false); };
     document.addEventListener("fullscreenchange", f);
     return () => document.removeEventListener("fullscreenchange", f);
   }, []);
   const toggleFull = () => {
     const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else if (el.requestFullscreen) void el.requestFullscreen().catch(() => {});
-    else el.webkitRequestFullscreen?.();
+    if (full) { setFull(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); return; }
+    setFull(true);
+    try { if (el.requestFullscreen) void el.requestFullscreen().catch(() => {}); else el.webkitRequestFullscreen?.(); } catch { /* 不支援就只用畫面上的全螢幕 */ }
   };
   return (
     <div className={`tool-frame flex min-h-[calc(100dvh-8rem)] flex-col gap-4 ${full ? "fixed inset-0 z-50 overflow-auto bg-paper p-6" : ""}`} onPointerDown={unlock}>
