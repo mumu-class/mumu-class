@@ -39,3 +39,20 @@
 @utility stat { @apply card p-4; }
 @utility stat-label { @apply text-sm text-muted; }
 @utility stat-num { @apply text-2xl font-black mt-1 tabular-nums; }
+
+/* 課堂工具箱的動畫（尊重「減少動態效果」設定） */
+@keyframes tool-shake { 0%,100% { transform: rotate(0) } 25% { transform: rotate(-4deg) } 75% { transform: rotate(4deg) } }
+@keyframes tool-shake-big { 0%,100% { transform: rotate(0) translateY(0) } 20% { transform: rotate(-9deg) translateY(-4px) } 40% { transform: rotate(8deg) } 60% { transform: rotate(-7deg) translateY(-3px) } 80% { transform: rotate(6deg) } }
+@keyframes tool-pop { 0% { transform: scale(.6); opacity: 0 } 70% { transform: scale(1.06); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes tool-flicker { 0%,100% { opacity: .35 } 50% { opacity: .75 } }
+@keyframes tool-sand { to { stroke-dashoffset: -18 } }
+@keyframes tool-rise { from { transform: translateY(60px) } to { transform: translateY(0) } }
+@keyframes tool-confetti { from { transform: translate(0,0); opacity: 1 } to { transform: translate(var(--dx), var(--dy)); opacity: 0 } }
+.tool-shake { animation: tool-shake .35s ease-in-out infinite; transform-origin: 50% 70%; }
+.tool-shake-big { animation: tool-shake-big .45s ease-in-out infinite; }
+.tool-pop { animation: tool-pop .45s cubic-bezier(.2,1.2,.4,1) both; }
+.tool-flicker { animation: tool-flicker .6s ease-in-out infinite; }
+.tool-sand { animation: tool-sand .6s linear infinite; }
+.tool-rise { animation: tool-rise .5s cubic-bezier(.2,1.3,.4,1) both; }
+.tool-confetti { animation: tool-confetti 1.2s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .tool-shake, .tool-shake-big, .tool-flicker, .tool-sand, .tool-confetti { animation: none; } }

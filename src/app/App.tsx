@@ -23,6 +23,8 @@ import { HomeworkMissing } from "../features/homework/HomeworkMissing";
 import { HomeworkToday } from "../features/homework/HomeworkToday";
 import { PlannerPage } from "../features/planner/PlannerPage";
 import { SettingsPage } from "../features/roster/SettingsPage";
+import { ToolsHome } from "../features/tools/ToolsHome";
+import { ToolPage } from "../features/tools/ToolPage";
 import { SeatingPage } from "../features/seating/SeatingPage";
 import { SeatingPrint } from "../features/seating/SeatingPrint";
 import { SeatingShow } from "../features/seating/SeatingShow";
@@ -102,6 +104,8 @@ export function App() {
               <Route path="/coins/student" element={<CoinsStudent />} />
               <Route path="/seating" element={<SeatingPage />} />
               <Route path="/planner" element={<PlannerPage />} />
+              <Route path="/tools" element={<ToolsHome />} />
+              <Route path="/tools/:tool" element={<ToolPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<Navigate to="/homework" replace />} />
             </Route>
