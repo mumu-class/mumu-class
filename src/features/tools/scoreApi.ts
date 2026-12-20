@@ -51,3 +51,34 @@ export function useScoreMutations(classId: string) {
   });
   return { add, undo, reset };
 }
+
+/** 笑臉、加或扣、每次幾分：存在資料庫，所有裝置同步（每 3 秒重讀；讀不到時用預設值） */
+export type ScoreSettings = { smiles: number; step: number; sign: "plus" | "minus" };
+const DEFAULT_SETTINGS: ScoreSettings = { smiles: 0, step: 1, sign: "plus" };
+const skey = (classId: string) => ["score-settings", classId];
+
+export function useScoreSettings(classId: string) {
+  const qc = useQueryClient();
+  const k = skey(classId);
+  const q = useQuery({
+    queryKey: k,
+    refetchInterval: 3000,
+    queryFn: async (): Promise<ScoreSettings> => {
+      const { data, error } = await supabase.from("score_settings").select("smiles,step,sign").eq("class_id", classId).maybeSingle();
+      if (error) throw error;
+      return data ? { smiles: data.smiles as number, step: data.step as number, sign: data.sign as "plus" | "minus" } : DEFAULT_SETTINGS;
+    },
+  });
+  const save = useMutation({
+    mutationFn: async (v: ScoreSettings) => {
+      const { error } = await supabase.from("score_settings").upsert({ class_id: classId, ...v }, { onConflict: "class_id" });
+      if (error) throw error;
+    },
+    onMutate: async (v) => { await qc.cancelQueries({ queryKey: k }); const prev = qc.getQueryData<ScoreSettings>(k); qc.setQueryData(k, v); return { prev }; },
+    onError: (_e, _v, c) => { if (c?.prev) qc.setQueryData(k, c.prev); },
+    onSettled: () => qc.invalidateQueries({ queryKey: k }),
+  });
+  const cur = q.data ?? DEFAULT_SETTINGS;
+  const set = (patch: Partial<ScoreSettings>) => save.mutate({ ...cur, ...patch });
+  return { settings: cur, set, error: save.error };
+}

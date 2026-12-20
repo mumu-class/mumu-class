@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
-import { usePersisted } from "./usePersisted";
 import { useClassData } from "../../lib/classData";
-import { GROUP_LABEL, SCORE_STEPS, groupTotals, pad2, scoreTotals, topStudents } from "./logic/tools";
-import { useScoreMutations, useScores } from "./scoreApi";
+import { GROUP_LABEL, SCORE_STEPS, boostedDelta, groupTotals, pad2, scoreTotals, topStudents } from "./logic/tools";
+import { useScoreMutations, useScores, useScoreSettings } from "./scoreApi";
 import { useToast } from "../../shared/Toast";
 import { buzz, chime, tick, unlock } from "./sound";
 import { Segmented, ToolFrame } from "./ToolFrame";
@@ -11,7 +10,8 @@ import { useToolsClass } from "./useToolsClass";
 
 /**
  * MUMU 撲滿（原「課堂計分器」，2026-12-20 老師需求）：上課時記下每位學生被加（扣）了多少 MUMU 幣，下課一次發給學生。
- * 笑臉加碼：點亮幾個笑臉，每次加分就自動多加幾分（例如亮 1 個、按 +1 → 實際 +2）；扣分不加碼。
+ * 笑臉加碼：一個笑臉 5 元（按 +1 時變 5×笑臉數，其他是原本＋5×笑臉數）；扣分不加碼。
+ * 笑臉、加或扣、每次幾分都存在資料庫，所有裝置同步。
  * 目前不連動 MUMU 銀行。紀錄存在資料庫（換裝置也看得到），發完後手動按「重置」；重置與復原只做標記，不刪除紀錄。
  */
 export function Scoreboard() {
@@ -21,20 +21,22 @@ export function Scoreboard() {
   const scores = useScores(cls.id);
   const m = useScoreMutations(cls.id);
   const log = useMemo(() => scores.data ?? [], [scores.data]);
-  const [step, setStep] = useState<number>(1);
-  const [sign, setSign] = useState<"plus" | "minus">("plus");
+  const sync = useScoreSettings(cls.id);
+  const { step, sign, smiles } = sync.settings;
+  const setStep = (v: number) => sync.set({ step: v });
+  const setSign = (v: "plus" | "minus") => sync.set({ sign: v });
+  const setSmiles = (v: number) => sync.set({ smiles: v });
   const [view, setView] = useState<"seat" | "number">("seat");
   const [panel, setPanel] = useState<"none" | "summary" | "reset">("none");
   const [flash, setFlash] = useState<{ id: string; delta: number; n: number } | null>(null);
-  const [smiles, setSmiles] = usePersisted<number>("mumu.tools.score.smiles", 0, "local");
-  const bonus = sign === "plus" ? smiles : 0;
+  const actual = boostedDelta(step, smiles, sign);
   const totals = useMemo(() => scoreTotals(log), [log]);
   const layout = data.layout;
   const useSeat = view === "seat" && !!layout && data.seatOf.size > 0;
 
   const add = (studentId: string) => {
     unlock();
-    const delta = sign === "plus" ? step + smiles : -step;
+    const delta = actual;
     m.add.mutate({ studentId, delta }, { onError: () => toast("沒有存到，請再按一次") });
     setFlash({ id: studentId, delta, n: Date.now() });
     if (delta > 0) (step >= 50 ? chime : () => tick(true))(); else buzz();
@@ -85,7 +87,7 @@ export function Scoreboard() {
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-3 text-base font-bold text-muted">
         {layout && <Segmented label="排列" value={view} onChange={setView} options={[{ value: "seat", label: "依座位表" }, { value: "number", label: "依座號" }]} />}
-        <span>點學生就{sign === "plus" ? "加" : "扣"} {bonus ? `${step}＋笑臉 ${bonus}＝${step + bonus}` : step}。這節課共 {sum > 0 ? `+${sum}` : sum}</span>
+        <span>點學生就{sign === "plus" ? "加" : "扣"} {Math.abs(actual)}{sign === "plus" && smiles > 0 ? `（${step === 1 ? `笑臉 ${smiles} 個 × 5` : `${step}＋笑臉 ${smiles} 個 × 5`}）` : ""}。這節課共 {sum > 0 ? `+${sum}` : sum}</span>
         {last && lastStudent && <span>上一步：{pad2(lastStudent.student_no)} {lastStudent.name_zh} {last.delta > 0 ? `+${last.delta}` : last.delta}</span>}
       </div>
 
@@ -150,7 +152,7 @@ function Summary({ pool, totals, onClose }: { pool: ReturnType<typeof useToolsCl
 /** 笑臉加碼：5 個暗色笑臉，點第幾個就亮到第幾個；再點最後一個亮的就熄掉它 */
 function Smiles({ n, onChange }: { n: number; onChange: (n: number) => void }) {
   return (
-    <div className="flex items-center gap-1 rounded-xl bg-gold-soft/60 px-2 py-1" role="group" aria-label={`笑臉加碼：亮 ${n} 個，每次加分多 ${n} 分`}>
+    <div className="flex items-center gap-1 rounded-xl bg-gold-soft/60 px-2 py-1" role="group" aria-label={`笑臉加碼：亮 ${n} 個，一個笑臉 5 元`}>
       {[1, 2, 3, 4, 5].map((i) => {
         const lit = i <= n;
         return (
@@ -165,7 +167,7 @@ function Smiles({ n, onChange }: { n: number; onChange: (n: number) => void }) {
           </button>
         );
       })}
-      {n > 0 && <span className="ml-1 text-lg font-black text-gold-ink tabular-nums">+{n}</span>}
+      {n > 0 && <span className="ml-1 text-lg font-black text-gold-ink tabular-nums">+{n * 5} 元</span>}
     </div>
   );
 }

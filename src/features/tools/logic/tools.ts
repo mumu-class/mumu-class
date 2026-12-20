@@ -92,6 +92,16 @@ export function levelLight(level: number, yellowAt: number, redAt: number): Ligh
 export const SCORE_STEPS = [1, 5, 10, 50, 100] as const;
 export type ScoreLog = { id: string; studentId: string; delta: number; at: number };
 
+/**
+ * 笑臉加碼（老師選的算法，2026-12-20）：一個笑臉 5 元。按 +1 時變成 5 × 笑臉數；
+ * 其他是 原本 ＋ 5 × 笑臉數（+5 一個笑臉 → +10）。扣分不加碼。
+ */
+export function boostedDelta(step: number, smiles: number, sign: "plus" | "minus"): number {
+  if (sign === "minus") return -step;
+  if (smiles <= 0) return step;
+  return step === 1 ? 5 * smiles : step + 5 * smiles;
+}
+
 export function scoreTotals(log: ScoreLog[]): Map<string, number> {
   const m = new Map<string, number>();
   for (const l of log) m.set(l.studentId, (m.get(l.studentId) ?? 0) + l.delta);
