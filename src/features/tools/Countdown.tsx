@@ -4,6 +4,7 @@ import { formatClock } from "./logic/tools";
 import { bloom, boom, softBell, tick, unlock } from "./sound";
 import { Segmented, ToolFrame } from "./ToolFrame";
 import { TimerToolIcon } from "./ToolIcons";
+import { usePersisted } from "./usePersisted";
 
 type Theme = "bomb" | "hourglass" | "flower";
 const THEMES: { value: Theme; label: string }[] = [
@@ -21,9 +22,10 @@ export function Countdown() {
   const init = load();
   const [theme, setTheme] = useState<Theme>(init.theme);
   const [duration, setDuration] = useState(init.duration);
-  const [remaining, setRemaining] = useState(init.duration * 1000);
-  const [endAt, setEndAt] = useState<number | null>(null);
-  const [done, setDone] = useState(false);
+  // 進行中的倒數會記住（切到其他畫面、iPad 重新載入頁面都會繼續倒數），只有按重設才重來
+  const [remaining, setRemaining] = usePersisted("mumu.tools.countdown.remaining", init.duration * 1000, "local");
+  const [endAt, setEndAt] = usePersisted<number | null>("mumu.tools.countdown.endAt", null, "local");
+  const [done, setDone] = usePersisted("mumu.tools.countdown.done", false, "local");
   const lastSec = useRef<number>(-1);
   const running = endAt !== null;
 

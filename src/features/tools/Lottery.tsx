@@ -6,6 +6,7 @@ import { Segmented, ToolFrame } from "./ToolFrame";
 import { LotteryIcon } from "./ToolIcons";
 import { useToolsClass } from "./useToolsClass";
 import { morningToday } from "../checkin/morningApi";
+import { usePersisted } from "./usePersisted";
 
 type View = "wheel" | "tube" | "gift";
 type Target = "class" | "group";
@@ -27,17 +28,22 @@ function loadMemo(): { date: string; students: string[]; groups: number[] } {
  */
 export function Lottery() {
   const data = useToolsClass();
-  const [view, setView] = useState<View>("wheel");
-  const [target, setTarget] = useState<Target>("class");
-  const [noRepeat, setNoRepeat] = useState(true);
+  // 切到其他畫面再回來都會維持原狀（抽過的名單、設定、最後抽到的結果），只有按「重新開始」才清空
+  const [view, setView] = usePersisted<View>("mumu.tools.lottery.view", "wheel");
+  const [target, setTarget] = usePersisted<Target>("mumu.tools.lottery.target", "class");
+  const [noRepeat, setNoRepeat] = usePersisted("mumu.tools.lottery.noRepeat", true);
   const memo = useRef(loadMemo());
   const [drawn, setDrawn] = useState<Set<string>>(new Set(memo.current.students));
   const [drawnGroups, setDrawnGroups] = useState<Set<number>>(new Set(memo.current.groups));
-  const [leave, setLeave] = useState<Set<string> | null>(null);
-  const [phase, setPhase] = useState<"idle" | "rolling" | "result">("idle");
-  const [result, setResult] = useState<Result | null>(null);
+  const [leaveList, setLeaveList] = usePersisted<string[] | null>(`mumu.tools.lottery.leave.${morningToday()}`, null);
+  const leave = leaveList ? new Set(leaveList) : null;
+  const setLeave = (f: () => Set<string>) => setLeaveList([...f()]);
+  const [savedResult, setSavedResult] = usePersisted<Result | null>("mumu.tools.lottery.result", null);
+  const [phase, setPhase] = useState<"idle" | "rolling" | "result">(savedResult ? "result" : "idle");
+  const [result, setResultState] = useState<Result | null>(savedResult);
+  const setResult = (r: Result | null) => { setResultState(r); setSavedResult(r); };
   const [winnerIdx, setWinnerIdx] = useState(-1);
-  const [history, setHistory] = useState<Result[]>([]);
+  const [history, setHistory] = usePersisted<Result[]>(`mumu.tools.lottery.history.${morningToday()}`, []);
   const [showSettings, setShowSettings] = useState(false);
   const leaveSet = leave ?? data.todayLeave;
   const hasGroups = data.pool.some((s) => s.group !== null);

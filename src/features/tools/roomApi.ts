@@ -30,6 +30,8 @@ export function useRoomHost<S extends object>(classId: string, kind: RoomKind, e
   const [room, setRoom] = useState<{ id: string; code: string; state: S; expires: string } | null>(null);
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [status, setStatus] = useState<"idle" | "loading" | "online" | "error">("idle");
+  // 查過「這個班級有沒有開著的房間」之後才可以開新房間（頁面重新載入時要接回原本的房間，不能另開一間）
+  const [looked, setLooked] = useState(false);
   const offset = useRef(0); // 伺服器時間 − 本機時間
   const lastId = useRef(0);
   const opening = useRef<Promise<unknown> | null>(null);
@@ -46,6 +48,7 @@ export function useRoomHost<S extends object>(classId: string, kind: RoomKind, e
         if (error) { setStatus("error"); return; }
         if (data) { lastId.current = 0; setEvents([]); setRoom({ id: data.id, code: data.code, state: data.state as S, expires: data.expires_at }); setStatus("online"); }
         else setStatus("idle");
+        setLooked(true);
       });
     return () => { alive = false; };
   }, [enabled, room, classId, kind]);
@@ -104,7 +107,7 @@ export function useRoomHost<S extends object>(classId: string, kind: RoomKind, e
     setRoom(null); setEvents([]); lastId.current = 0; setStatus("idle");
   }, [room]);
 
-  return { room, events, status, open, setState, close, serverNow: () => Date.now() + offset.current, offset };
+  return { room, events, status, open, setState, close, serverNow: () => Date.now() + offset.current, offset, canOpen: enabled && looked && !room && status === "idle" };
 }
 
 export type PeekState<S> = { kind: RoomKind; version: number; state: S } | null;

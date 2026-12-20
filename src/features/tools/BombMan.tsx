@@ -4,6 +4,7 @@ import { boom, tick, unlock } from "./sound";
 import { ToolFrame } from "./ToolFrame";
 import { BombIcon } from "./ToolIcons";
 import { useToolsClass } from "./useToolsClass";
+import { usePersisted } from "./usePersisted";
 
 const PATTERN_TIP: Record<BombPattern, string> = {
   直排: "同一直排的人", 橫排: "同一橫排的人", 九宮格: "周圍九宮格的人", 小十字: "前後左右的人", 大十字: "同一直排＋同一橫排的人",
@@ -15,9 +16,10 @@ const PATTERN_TIP: Record<BombPattern, string> = {
  */
 export function BombMan() {
   const data = useToolsClass();
-  const [student, setStudent] = useState<PoolStudent | null>(null);
-  const [pattern, setPattern] = useState<BombPattern | null>(null);
-  const [fixed, setFixed] = useState<BombPattern | "random">("random");
+  // 抽到的結果會記住，切到其他畫面再回來還在
+  const [student, setStudent] = usePersisted<PoolStudent | null>("mumu.tools.bomb.student", null);
+  const [pattern, setPattern] = usePersisted<BombPattern | null>("mumu.tools.bomb.pattern", null);
+  const [fixed, setFixed] = usePersisted<BombPattern | "random">("mumu.tools.bomb.fixed", "random");
   const [rollNo, setRollNo] = useState<string | null>(null);
   const [rollPat, setRollPat] = useState<string | null>(null);
   const [flip, setFlip] = useState(false);

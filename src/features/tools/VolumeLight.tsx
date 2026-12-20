@@ -23,14 +23,22 @@ export function VolumeLight() {
   const [on, setOn] = useState(false);
   const [error, setError] = useState("");
   const [redCount, setRedCount] = useState(0);
-  const stop = useRef<() => void>(() => {});
+  const stop = useRef<() => void>(() => {}) as React.MutableRefObject<() => void> & { running?: boolean };
   const th = useRef({ yellowAt, redAt });
   th.current = { yellowAt, redAt };
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ yellow: yellowAt, red: redAt })); } catch { /* */ } }, [yellowAt, redAt]);
   useEffect(() => () => stop.current(), []);
+  // 切到其他 App（例如電子書）時 iPad 會關掉麥克風；回來時自動重新開始偵測（不行的話請老師再按一次）
+  const wanted = useRef(false);
+  useEffect(() => {
+    const f = () => { if (!document.hidden && wanted.current && !stop.running) void start(true); };
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const start = async () => {
-    setError("");
+  const start = async (auto = false) => {
+    setError(""); wanted.current = true;
     const ctx = unlock();
     if (!ctx || !navigator.mediaDevices?.getUserMedia) { setError("這台裝置的瀏覽器不支援麥克風偵測。"); return; }
     try {
@@ -56,9 +64,14 @@ export function VolumeLight() {
         raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
-      stop.current = () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); src.disconnect(); setOn(false); setLevel(0); setLight("green"); };
+      const end = () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); src.disconnect(); stop.running = false; setOn(false); setLevel(0); setLight("green"); };
+      stop.current = () => { wanted.current = false; end(); };
+      // 系統把麥克風關掉時（切到其他 App），停止畫面更新，回來再自動開
+      stream.getTracks().forEach((t) => { t.onended = end; });
+      stop.running = true;
       setOn(true);
     } catch {
+      if (auto) { setError("切換畫面時偵測暫停了，請按「開始偵測」繼續。"); return; }
       setError("沒有取得麥克風權限。請在 iPad 的「設定 → Safari → 麥克風」允許，或在網址列左邊的「大小」選單允許麥克風。");
     }
   };
@@ -97,7 +110,7 @@ export function VolumeLight() {
             <div className="mt-1 flex justify-between text-sm font-bold text-muted"><span>音量 {level}</span><span>今天亮紅燈 {redCount} 次</span></div>
           </div>
           {on ? <button type="button" className="btn px-10! py-4! text-2xl" onClick={() => stop.current()}>停止偵測</button>
-            : <button type="button" className="btn-primary px-12! py-4! text-2xl" onClick={() => void start()}>開始偵測</button>}
+            : <button type="button" className="btn-primary px-12! py-4! text-2xl" onClick={() => void start(false)}>開始偵測</button>}
           {error && <p className="max-w-xl text-center font-bold text-rose-ink">{error}</p>}
           <div className="card grid w-full max-w-xl gap-3 p-4">
             <label className="grid gap-1 font-bold">黃燈：音量超過 {yellowAt}

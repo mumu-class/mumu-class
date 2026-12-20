@@ -8,6 +8,7 @@ import { useToolsClass } from "./useToolsClass";
 import { joinUrl, onlineSeats, useRoomHost } from "./roomApi";
 import type { BuzzRoomState } from "./roomTypes";
 import { QrCode } from "./QrCode";
+import { usePersisted } from "./usePersisted";
 
 type Mode = "ipad" | "devices" | "teacher";
 type Who = "group" | "class";
@@ -24,20 +25,29 @@ const GROUP_TONES = ["bg-rose", "bg-gold-soft", "bg-sage-soft", "bg-[#e3ecec]", 
 export function Buzzer() {
   const { cls } = useClassData();
   const data = useToolsClass();
-  const [mode, setMode] = useState<Mode>("ipad");
-  const [who, setWho] = useState<Who>("group");
-  const [phase, setPhase] = useState<"idle" | "ready" | "go">("idle");
-  const [round, setRound] = useState(0);
-  const [goAt, setGoAt] = useState<number | null>(null);
-  const [localOrder, setLocalOrder] = useState<string[]>([]);
-  const [localFouls, setLocalFouls] = useState<string[]>([]);
+  // 全部記住（老師切到電子書等其他畫面再回來、iPad 重新載入頁面都不會重來），只有按「開始／下一題」才換題
+  type Saved = { mode: Mode; who: Who; phase: "idle" | "ready" | "go"; round: number; goAt: number | null; order: string[]; fouls: string[] };
+  const [saved, setSaved] = usePersisted<Saved>(`mumu.tools.buzzer.${cls.id}`, { mode: "ipad", who: "group", phase: "idle", round: 0, goAt: null, order: [], fouls: [] }, "local");
+  const { mode, who, round, goAt } = saved;
+  const localOrder = saved.order, localFouls = saved.fouls;
+  const patch = (x: Partial<Saved>) => setSaved((v) => ({ ...v, ...x }));
   const [, setClock] = useState(0);
-  const timer = useRef<number | undefined>(undefined);
+  const host = useRoomHost<BuzzRoomState>(cls.id, "buzz", mode === "devices", saved.phase !== "idle");
+  // 「準備」到時間就變成「搶！」（學生平板用伺服器時間；iPad 搶按用這台的時間）
+  const clockNow = () => (mode === "devices" ? host.serverNow() : Date.now());
+  const phase: Saved["phase"] = saved.phase === "ready" && goAt !== null && clockNow() >= goAt ? "go" : saved.phase;
+  useEffect(() => {
+    if (saved.phase !== "ready" && mode !== "devices") return;
+    const id = window.setInterval(() => setClock((c) => c + 1), saved.phase === "ready" ? 100 : 2000);
+    return () => window.clearInterval(id);
+  }, [saved.phase, mode]);
+  const prevPhase = useRef(phase);
+  useEffect(() => {
+    if (prevPhase.current === "ready" && phase === "go") { if (mode === "devices") tick(true); else fanfare(); }
+    prevPhase.current = phase;
+  }, [phase, mode]);
   const live = useRef({ phase, order: localOrder, fouls: localFouls });
   live.current = { phase, order: localOrder, fouls: localFouls };
-  const host = useRoomHost<BuzzRoomState>(cls.id, "buzz", mode === "devices", phase !== "idle");
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  useEffect(() => { if (mode !== "devices") return; const id = window.setInterval(() => setClock((c) => c + 1), 2000); return () => window.clearInterval(id); }, [mode]);
 
   const groupOf = useMemo(() => {
     const m: Record<number, number> = {};
@@ -54,54 +64,68 @@ export function Buzzer() {
   const keyOfSeat = (seat: number) => (who === "group" ? (groupOf[seat] ? `g${groupOf[seat]}` : null) : seats.includes(seat) ? `n${seat}` : null);
 
   // 學生平板：順序由伺服器時間算出
-  const remote = mode === "devices" && phase !== "idle" ? buzzResult(host.events, round, goAt, keyOfSeat) : { order: [], fouls: [] };
+  const remote = mode === "devices" && saved.phase !== "idle" ? buzzResult(host.events, round, goAt, keyOfSeat) : { order: [], fouls: [] };
   const order = mode === "devices" ? remote.order : localOrder;
   const fouls = mode === "devices" ? remote.fouls : localFouls;
 
   // 學生平板：自動開房間；狀態有變就更新給學生看
-  const roomState: BuzzRoomState = { who, phase: phase === "idle" ? "idle" : "ready", round, seats, groupOf, go_at: goAt ?? undefined, order, fouls };
+  const roomState: BuzzRoomState = { who, phase: saved.phase === "idle" ? "idle" : "ready", round, seats, groupOf, go_at: goAt ?? undefined, order, fouls };
   const roomJson = JSON.stringify(roomState);
-  useEffect(() => { if (mode === "devices" && host.status === "idle" && !host.room) void host.open(roomState); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [mode, host.status, host.room]);
+  useEffect(() => { if (mode === "devices" && host.canOpen) void host.open(roomState); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [mode, host.canOpen]);
+  // 接上已經開著的房間時（例如頁面被重新載入、換了一台 iPad），以房間裡的題目為準，不會把學生平板重設
+  const adoptedRoom = useRef<string | null>(null);
+  useEffect(() => {
+    const r = host.room;
+    if (mode !== "devices" || !r || adoptedRoom.current === r.id) return;
+    adoptedRoom.current = r.id;
+    const rs = r.state;
+    if (rs && typeof rs.round === "number" && rs.round > round) {
+      patch({ round: rs.round, who: rs.who ?? who, phase: rs.phase === "ready" ? "ready" : "idle", goAt: rs.go_at ?? null, order: [], fouls: [] });
+      lastSent.current = JSON.stringify(rs);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, host.room?.id]);
   const lastSent = useRef("");
   useEffect(() => {
-    if (mode !== "devices" || !host.room || roomJson === lastSent.current) return;
+    if (mode !== "devices" || !host.room || adoptedRoom.current !== host.room.id || roomJson === lastSent.current) return;
     lastSent.current = roomJson;
     // 開始那一刻由 start() 送出（要伺服器決定開始時間），這裡只送其他變動
-    if (phase !== "ready" || goAt !== null) void host.setState(roomState);
+    if (saved.phase !== "ready" || goAt !== null) void host.setState(roomState);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomJson, mode, host.room]);
-  // 學生平板：第一個搶到時放音效
+  // 學生平板：第一個搶到時放音效（重新載入頁面時不重播）
   const firstRemote = remote.order[0];
-  useEffect(() => { if (firstRemote) fanfare(); }, [firstRemote]);
+  const heardFirst = useRef(firstRemote);
+  useEffect(() => { if (firstRemote && firstRemote !== heardFirst.current) fanfare(); heardFirst.current = firstRemote; }, [firstRemote]);
 
-  const newRound = () => { window.clearTimeout(timer.current); setLocalOrder([]); setLocalFouls([]); setPhase("idle"); setGoAt(null); };
+  const newRound = () => patch({ order: [], fouls: [], phase: "idle", goAt: null });
   const start = async () => {
-    unlock(); window.clearTimeout(timer.current); setLocalOrder([]); setLocalFouls([]);
-    const next = round + 1; setRound(next);
-    if (mode === "teacher") { chime(); setPhase("go"); return; }
-    const delay = 1500 + Math.random() * 2000;
-    setPhase("ready"); setGoAt(null); tick();
+    unlock();
+    const next = round + 1;
+    if (mode === "teacher") { chime(); patch({ round: next, phase: "go", goAt: null, order: [], fouls: [] }); return; }
+    const delay = Math.round(1500 + Math.random() * 2000);
+    tick();
     if (mode === "devices") {
-      const at = await host.setState({ ...roomState, phase: "ready", round: next, order: [], fouls: [], go_at: undefined }, Math.round(delay));
-      if (at === null) { setPhase("idle"); return; }
-      setGoAt(at);
-      timer.current = window.setTimeout(() => { setPhase("go"); tick(true); }, Math.max(0, at - host.serverNow()));
+      patch({ round: next, phase: "ready", goAt: null, order: [], fouls: [] });
+      const at = await host.setState({ ...roomState, phase: "ready", round: next, order: [], fouls: [], go_at: undefined }, delay);
+      if (at === null) { patch({ phase: "idle" }); return; }
+      patch({ goAt: at });
     } else {
-      timer.current = window.setTimeout(() => { setPhase("go"); fanfare(); }, delay);
+      patch({ round: next, phase: "ready", goAt: Date.now() + delay, order: [], fouls: [] });
     }
   };
   const press = (key: string) => {
     const { phase: ph, order: o, fouls: f } = live.current;
     if (mode !== "teacher" && ph === "ready") {
-      if (!f.includes(key)) { const nf = [...f, key]; live.current.fouls = nf; setLocalFouls(nf); buzz(); }
+      if (!f.includes(key)) { const nf = [...f, key]; live.current.fouls = nf; patch({ fouls: nf }); buzz(); }
       return;
     }
     if (ph !== "go" || f.includes(key) || o.includes(key)) return;
-    const no = [...o, key]; live.current.order = no; setLocalOrder(no);
+    const no = [...o, key]; live.current.order = no; patch({ order: no });
     if (no.length === 1) fanfare(); else tick(true);
   };
 
-  const switchMode = (m: Mode) => { setMode(m); newRound(); };
+  const switchMode = (m: Mode) => patch({ mode: m, order: [], fouls: [], phase: "idle", goAt: null });
   const winner = order[0] ? byKey.get(order[0]) : undefined;
   const online = onlineSeats(host.events, host.serverNow());
 
@@ -109,7 +133,7 @@ export function Buzzer() {
     <ToolFrame title="搶答器" icon={<BuzzerIcon size={34} />}>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented label="玩法" value={mode} onChange={switchMode} options={[{ value: "ipad", label: "學生到 iPad 搶按" }, { value: "devices", label: "學生用自己的平板" }, { value: "teacher", label: "老師按順序記錄" }]} />
-        <Segmented label="誰來搶" value={who} onChange={(w) => { setWho(w); newRound(); }} options={[{ value: "group", label: "分組搶" }, { value: "class", label: mode === "teacher" ? "個人（座號）" : "全班搶" }]} />
+        <Segmented label="誰來搶" value={who} onChange={(w) => patch({ who: w, order: [], fouls: [], phase: "idle", goAt: null })} options={[{ value: "group", label: "分組搶" }, { value: "class", label: mode === "teacher" ? "個人（座號）" : "全班搶" }]} />
         <div className="ml-auto flex gap-2">
           {phase === "idle" ? <button type="button" className="btn-primary px-10! py-3! text-2xl" disabled={mode === "devices" && !host.room} onClick={() => void start()}>開始</button>
             : <button type="button" className="btn px-8! py-3! text-2xl" onClick={newRound}>下一題</button>}
@@ -131,7 +155,7 @@ export function Buzzer() {
       {order.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xl font-black">
           {order.map((k, i) => { const c = byKey.get(k); return c ? <span key={k} className={`rounded-xl px-3 py-1 ${i === 0 ? "bg-sage text-white" : "border border-line bg-sheet"}`}>第{i + 1}：{c.label}{who === "class" ? ` ${c.sub}` : ""}</span> : null; })}
-          {mode === "teacher" && <button type="button" className="btn ml-auto px-4! py-2! text-lg" onClick={() => setLocalOrder((o) => o.slice(0, -1))}>復原上一個</button>}
+          {mode === "teacher" && <button type="button" className="btn ml-auto px-4! py-2! text-lg" onClick={() => patch({ order: localOrder.slice(0, -1) })}>復原上一個</button>}
         </div>
       )}
       {fouls.length > 0 && <p className="mt-1 text-lg font-bold text-rose-ink">犯規（這題不能搶）：{fouls.map((k) => byKey.get(k)?.label).join("、")}</p>}

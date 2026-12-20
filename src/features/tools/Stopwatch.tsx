@@ -3,13 +3,15 @@ import { formatStopwatch } from "./logic/tools";
 import { chime, tick, unlock } from "./sound";
 import { ToolFrame } from "./ToolFrame";
 import { StopwatchIcon } from "./ToolIcons";
+import { usePersisted } from "./usePersisted";
 
 /** 碼表：開始／暫停、分圈（每圈時間與累計）、歸零。最快的一圈綠色、最慢的一圈奶茶色 */
 export function Stopwatch() {
-  const [base, setBase] = useState(0); // 暫停前累積的毫秒
-  const [startAt, setStartAt] = useState<number | null>(null);
+  // 切到其他畫面再回來會繼續計時（iPad 重新載入頁面也一樣），只有按歸零才重來
+  const [base, setBase] = usePersisted("mumu.tools.stopwatch.base", 0, "local"); // 暫停前累積的毫秒
+  const [startAt, setStartAt] = usePersisted<number | null>("mumu.tools.stopwatch.startAt", null, "local");
   const [now, setNow] = useState(Date.now());
-  const [laps, setLaps] = useState<number[]>([]); // 每一圈結束時的累計毫秒
+  const [laps, setLaps] = usePersisted<number[]>("mumu.tools.stopwatch.laps", [], "local"); // 每一圈結束時的累計毫秒
   const running = startAt !== null;
   useEffect(() => {
     if (!running) return;

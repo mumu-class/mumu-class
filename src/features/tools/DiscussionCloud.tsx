@@ -8,6 +8,7 @@ import { useToolsClass } from "./useToolsClass";
 import { onlineSeats, useRoomHost } from "./roomApi";
 import type { CloudMode, CloudRoomState } from "./roomTypes";
 import { JoinPanel } from "./Buzzer";
+import { usePersisted } from "./usePersisted";
 
 const BAR = ["#e6aea4", "#e8c47e", "#a9c0a4", "#b4c8cc", "#d8b4c8", "#c9b79c"];
 const CLOUD_BG = ["bg-[#e3ecec]", "bg-rose", "bg-gold-soft", "bg-sage-soft", "bg-[#efe6f2]", "bg-late-soft"];
@@ -28,17 +29,20 @@ export function DiscussionCloud() {
   const seats = present.map((s) => s.student_no);
   const nameOf = new Map(data.pool.map((s) => [s.student_no, s.name_zh]));
   const st = host.room?.state;
-  const [mode, setMode] = useState<CloudMode>("vote");
-  const [question, setQuestion] = useState("");
-  const [options, setOptions] = useState<string[]>(["", ""]);
-  const [showNames, setShowNames] = useState(true);
-  const [hidden, setHidden] = useState<Set<number>>(new Set());
+  // 題目草稿、隱藏的答案、顯示姓名都會記住；學生的回應存在資料庫，切到其他畫面再回來會自動補讀
+  const [mode, setMode] = usePersisted<CloudMode>("mumu.tools.cloud.mode", "vote");
+  const [question, setQuestion] = usePersisted("mumu.tools.cloud.question", "");
+  const [options, setOptions] = usePersisted<string[]>("mumu.tools.cloud.options", ["", ""]);
+  const [showNames, setShowNames] = usePersisted("mumu.tools.cloud.names", true, "local");
+  const [hiddenList, setHiddenList] = usePersisted<number[]>(`mumu.tools.cloud.hidden.${host.room?.id ?? "none"}`, [], "local");
+  const hidden = new Set(hiddenList);
+  const setHidden = (f: (h: Set<number>) => Set<number>) => setHiddenList([...f(hidden)]);
   const [, setClock] = useState(0);
   useEffect(() => { const id = window.setInterval(() => setClock((c) => c + 1), 2000); return () => window.clearInterval(id); }, []);
   useEffect(() => {
-    if (host.status === "idle" && !host.room) void host.open({ mode: "vote", round: 0, open: false, question: "", options: [], seats });
+    if (host.canOpen) void host.open({ mode: "vote", round: 0, open: false, question: "", options: [], seats });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [host.status, host.room]);
+  }, [host.canOpen]);
   // 換 iPad 接上已經開著的房間時，把題目帶回來
   useEffect(() => {
     if (!st) return;
@@ -53,7 +57,7 @@ export function DiscussionCloud() {
   const canStart = !!host.room && (mode !== "vote" || cleanOptions.length >= 2);
   const startCollect = async () => {
     if (!host.room) return;
-    unlock(); chime(); setHidden(new Set());
+    unlock(); chime(); setHiddenList([]);
     await host.setState({ mode, round: round + 1, open: true, question: question.trim(), options: mode === "vote" ? cleanOptions : [], seats }, 0);
   };
   const stopCollect = async () => { if (st) await host.setState({ ...st, open: false }); };

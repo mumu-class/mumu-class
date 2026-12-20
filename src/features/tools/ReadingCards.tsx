@@ -3,6 +3,7 @@ import { READ_CARDS, cardsSentence, pickRandom, type ReadCard } from "./logic/to
 import { chime, drum, fanfare } from "./sound";
 import { Segmented, ToolFrame } from "./ToolFrame";
 import { CardsIcon } from "./ToolIcons";
+import { usePersisted } from "./usePersisted";
 
 const TONE: Record<ReadCard["tone"], string> = {
   sage: "bg-sage-soft border-[#a9c0a4]", gold: "bg-gold-soft border-[#e8c47e]", rose: "bg-rose border-[#e6aea4]", blue: "bg-[#e3ecec] border-[#b4c8cc]",
@@ -14,8 +15,9 @@ const GROUPS = ["組別", "橫排", "性別", "衣服", "外套", "頭髮", "全
  * 複選時可以切換「而且」（同時符合）或「或」（符合任一張）。
  */
 export function ReadingCards() {
-  const [picked, setPicked] = useState<string[]>([]);
-  const [mode, setMode] = useState<"and" | "or">("and");
+  // 切到其他畫面再回來，選好的卡片還在；按「全部收回」才清空
+  const [picked, setPicked] = usePersisted<string[]>("mumu.tools.cards.picked", []);
+  const [mode, setMode] = usePersisted<"and" | "or">("mumu.tools.cards.mode", "and");
   const [rolling, setRolling] = useState(false);
   const cards = picked.map((id) => READ_CARDS.find((c) => c.id === id)!).filter(Boolean);
   const toggle = (id: string) => { chime(); setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); };
