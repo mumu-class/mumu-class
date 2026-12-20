@@ -9,7 +9,8 @@ insert into students (id, class_id, student_no, name_zh) values
   ('5f000000-0000-0000-0000-000000000001', '0c000000-0000-0000-0000-0000000000f1', 1, '甲'),
   ('5f000000-0000-0000-0000-000000000002', '0c000000-0000-0000-0000-0000000000f1', 2, '乙'),
   ('5f000000-0000-0000-0000-000000000003', '0c000000-0000-0000-0000-0000000000f1', 3, '丙');
-insert into homework_items (id, subject, name) values ('1f000000-0000-0000-0000-000000000001', '國語', '國習');
+insert into homework_items (id, subject, name) values ('1f000000-0000-0000-0000-000000000001', '國語', '國習'),
+  ('1f000000-0000-0000-0000-000000000002', '數學', '數習'), ('1f000000-0000-0000-0000-000000000003', '國語', '國');
 
 -- 上線前就在一般打卡台的任務：維持手動封存
 reset role;
@@ -115,32 +116,66 @@ begin
   assert (select array_agg(slot order by slot) from checkin_tasks where class_id = c and status = 'open') = '{1,6}',
     '舊任務（手動）與明天的任務留著，其他清出格子';
   assert (select count(distinct batch_id) from checkin_tasks where class_id = c and status = 'archived') = 1, '同一班一個批次';
-  -- 名稱照抄、一律放在「其他」：不併到老師自己的作業項目（國語／國習）
-  assert not exists (select 1 from homework_assignments where item_id = '1f000000-0000-0000-0000-000000000001'), '不能併到老師自己的作業項目';
-  select x.id into a from homework_assignments x join homework_items i on i.id = x.item_id
-    where x.class_id = c and i.subject = '其他' and i.name = '國習訂正';
+  -- 早上從清單選的：放在那一項（國習），說明照抄名稱＋日期
+  select id into a from homework_assignments where class_id = c and item_id = '1f000000-0000-0000-0000-000000000001';
+  assert (select note from homework_assignments where id = a) = '國習訂正（1/7 早修）', format('說明照抄並註記日期，實際 %s', (select note from homework_assignments where id = a));
   assert (select string_agg(status, ',' order by student_id) from homework_checks where assignment_id = a) = 'done,done,missing',
     '早上完成、白天補交都算已交；請假缺交';
   assert exists (select 1 from homework_assignments x join homework_items i on i.id = x.item_id
-                 where x.class_id = c and i.subject = '其他' and i.name = '寫心得'), '打字的加項照抄名稱';
-  -- 老師開的：全班完成或免交的不轉，有人沒交的照抄名稱、備註帶過去
-  assert not exists (select 1 from homework_items where name = '剪貼'), '全班完成的不轉';
-  select x.id into a from homework_assignments x join homework_items i on i.id = x.item_id
-    where x.class_id = c and i.subject = '其他' and i.name = '數習' and x.note = 'p.30';
-  assert a is not null, '老師開的任務照抄名稱';
+                 where x.class_id = c and i.subject = '其他' and i.name = '早修任務' and x.note = '寫心得（1/7 早修）'), '比對不到的放其他／早修任務';
+  -- 老師開的：全班完成或免交的不轉；有人沒交的比對名稱（數習 → 數學／數習），備註也照抄
+  assert not exists (select 1 from homework_assignments where note like '剪貼%'), '全班完成的不轉';
+  select x.id into a from homework_assignments x where x.class_id = c and x.item_id = '1f000000-0000-0000-0000-000000000002' and x.note = '數習 p.30（1/7 任務）';
+  assert a is not null, '老師開的任務比對到數習';
   assert (select string_agg(status, ',' order by student_id) from homework_checks where assignment_id = a) = 'done,done,missing', '免交算已交';
   assert (select transfer_summary->>'missing' from checkin_tasks where id = (select v from ids where k = 't5')) = '1', '記下轉了幾人';
   -- 早上打卡台：封存；沒搬走的「格子滿了」照舊轉；搬走的不重複轉
   assert (select status from morning_days where id = (select v from ids where k = 'day')) = 'archived', '早上 17:05 封存';
-  assert (select count(*) from homework_assignments x join homework_items i on i.id = x.item_id where x.class_id = c and i.name = '格子滿了') = 1, '沒搬走的照舊轉';
-  assert (select count(*) from homework_assignments x join homework_items i on i.id = x.item_id
-          where x.class_id = c and i.name in ('國習訂正', '寫心得')) = 2, '搬走的不重複轉';
+  assert (select count(*) from homework_assignments where class_id = c and note = '格子滿了（1/7 早修）') = 1, '沒搬走的照舊轉';
+  assert (select count(*) from homework_assignments where class_id = c and (note like '國習訂正%' or note like '寫心得%')) = 2, '搬走的不重複轉';
   assert (select count(*) from homework_assignments where class_id = c) = 4, '共 4 份作業';
   assert _checkin_flow(owner, at1706) = 0, '轉過不會再轉';
-  -- 同名的「其他」項目沿用（不重複建立項目）
-  assert (select count(*) from homework_items where owner_id = owner and subject = '其他' and name = '國習訂正') = 1, '項目只有一個';
+  -- 「其他／早修任務」只建一次
+  assert (select count(*) from homework_items where owner_id = owner and subject = '其他' and name = '早修任務') = 1, '項目只有一個';
   -- 明天（2030-01-08）沒有開打卡台＝假日：不轉
   assert _checkin_flow(owner, (date '2030-01-08' + time '17:06') at time zone 'Asia/Taipei') = 0, '沒有上課的日子不轉';
+end $$;
+
+-- 臨時停課（災防假）：不搬、不轉，早上打卡台只封存
+set local role authenticated;
+do $$
+declare d uuid; ex uuid; t uuid; sem uuid; c uuid := '0c000000-0000-0000-0000-0000000000f1';
+begin
+  insert into semesters (class_id, name, start_date, end_date) values (c, '測試', '2030-01-01', '2030-01-31') returning id into sem;
+  insert into semester_off_days (semester_id, date, reason) values (sem, '2030-01-09', '災防假');
+  d := morning_day_create(c, '2030-01-09', '[{"kind":"bag","name":"整理今天書包"}]');
+  ex := morning_item_add(d, 'extra', '訂正國習', '', null);
+  insert into ids values ('offday', d), ('offex', ex);
+  -- 格子：清出一格給停課日的任務
+  perform task_archive(array[(select v from ids where k = 't6')], 'single');
+  t := task_create(c, 6, '停課日的任務', '2030-01-09', null, '');
+  insert into ids values ('offtask', t);
+end $$;
+reset role;
+do $$
+declare owner uuid := '00000000-0000-0000-0000-0000000000f1'; c uuid := '0c000000-0000-0000-0000-0000000000f1'; n int;
+begin
+  assert _checkin_flow(owner, (date '2030-01-09' + time '10:00') at time zone 'Asia/Taipei') = 0, '停課日不搬';
+  n := _checkin_flow(owner, (date '2030-01-09' + time '17:06') at time zone 'Asia/Taipei');
+  assert n = 1, format('停課日只封存早上那天，實際 %s', n);
+  assert (select status from checkin_tasks where id = (select v from ids where k = 'offtask')) = 'open', '停課日的任務不轉';
+  assert (select status from morning_days where id = (select v from ids where k = 'offday')) = 'archived', '早上打卡台封存';
+  assert not exists (select 1 from homework_assignments where note like '訂正國習（1/9%'), '停課日不轉作業小管家';
+end $$;
+
+-- 比對：打字的「訂正國習」→ 國語／國習（最長的名稱優先，不會配到「國」）
+do $$
+declare owner uuid := '00000000-0000-0000-0000-0000000000f1'; i uuid;
+begin
+  assert _checkin_homework_item(owner, '訂正國習', null, false) = '1f000000-0000-0000-0000-000000000001', '訂正國習 → 國習';
+  i := _checkin_homework_item(owner, '寫週記', null, false);
+  assert (select subject || '/' || name from homework_items where id = i) = '其他/打卡任務', '比對不到 → 其他／打卡任務';
+  assert _checkin_note('訂正國習', '2030-12-01', false) = '訂正國習（12/1 任務）', '說明格式';
 end $$;
 
 -- 沒登入的畫面補做什麼都不做；登入者只處理自己的

@@ -19,3 +19,17 @@ describe("seating", () => {
     expect(out.filter((s) => s.student_id === null)).toHaveLength(2);
   });
 });
+
+import { groupMembers } from "./seating";
+describe("組別卡", () => {
+  it("第一組在最右欄，組內由前排到後排，空位不列", () => {
+    const seats = [
+      { row: 0, col: 1, student_id: "a" }, { row: 1, col: 1, student_id: "b" }, { row: 2, col: 1, student_id: null },
+      { row: 0, col: 0, student_id: "c" },
+    ];
+    const g = groupMembers(seats, 3, 2);
+    expect(g.map((x) => x.name)).toEqual(["第一組", "第二組"]);
+    expect(g[0].studentIds).toEqual(["a", "b"]);
+    expect(g[1].studentIds).toEqual(["c"]);
+  });
+});

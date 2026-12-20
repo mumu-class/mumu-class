@@ -11,7 +11,7 @@ import { buildNoonView, computeSummary, type NoonViewItem, type NoonViewStudent 
 import { DEFAULT_NOON_TIMELINE } from "./logic/noonPages";
 import { createTapGuard } from "./logic/tapGuard";
 import { useAfterCutoff, useServerNow } from "./NoonClock";
-import { HolidayCard, useHolidayToday } from "./SchoolDayGate";
+import { HolidayCard, OffDayButton, useDayInfo } from "./SchoolDayGate";
 import { NoonRow, type NoonMode } from "./NoonRow";
 import { NoonCancelConfirm, NoonPersonalPanel, NoonSeatGrid } from "./NoonSeatMode";
 import {
@@ -53,7 +53,7 @@ export function NoonBoard() {
   const undo = useNoonUndo(cls.id, date);
   const { canTeach } = useClassroom();
   // 假日（早上打卡台也一樣）：今天還沒有中午紀錄時顯示「假日，免打卡」
-  const holiday = useHolidayToday(cls.id, date);
+  const info = useDayInfo(cls.id, date);
   const navigate = useNavigate();
   const toast = useToast();
   const [guard] = useState(() => createTapGuard());
@@ -74,8 +74,10 @@ export function NoonBoard() {
   const error = today.error ?? dayQ.error ?? itemsQ.error;
   if (error) return <ErrorBox error={error} />;
   if (!today.data || dayQ.isPending || itemsQ.isPending) return <Loading />;
-  if (!dayQ.data && holiday === null) return <Loading />;
-  if (!dayQ.data && holiday) return <HolidayCard classId={cls.id} date={date} teacher={canTeach} />;
+  if (!dayQ.data && info === null) return <Loading />;
+  if (info?.status === "off" || (!dayQ.data && info?.status === "holiday")) {
+    return <HolidayCard classId={cls.id} date={date} teacher={canTeach} info={info} />;
+  }
 
   const archived = today.data.status === "archived" || dayQ.data?.status === "archived";
   const locked = archived || afterCutoff;
@@ -201,6 +203,7 @@ export function NoonBoard() {
           onCancel={() => setPendingCancel(null)}
           onConfirm={() => { const p = pendingCancel; setPendingCancel(null); tap(p.item, p.s, { ...p.opts, confirmed: true }); }} />
       )}
+      {canTeach && !locked && <OffDayButton classId={cls.id} date={date} info={info} />}
     </>
   );
 }

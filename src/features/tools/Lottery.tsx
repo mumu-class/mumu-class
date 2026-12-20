@@ -25,7 +25,8 @@ function loadMemo(): { date: string; students: string[]; groups: number[] } {
 /**
  * 抽籤（2026-12-20 老師需求）：直接從班級名單抽座號；可以排除已抽過、請假（轉出的學生本來就不在名單）。
  * 畫面：轉盤（全班／組別）、抽籤筒（全班／組別）、打開禮物盒（全班）。組別用座位表的組別。
- * 名單設定可以手動把學生設成：請假（今天）、已抽過（按「重新開始」會放回）、不抽（一直不抽，自己取消才會放回）。
+ * 名單設定可以手動把學生設成：請假（今天）、已抽過、不抽（這兩種按「重新開始」都會放回）。
+ * 抽到的結果：抽籤筒是一支籤、禮物盒是一個禮物，上面寫座號和名字；轉盤的結果放在轉盤旁邊，不蓋住轉盤。
  * 全螢幕時只留下抽籤的圖案與按鈕，設定列收起來。
  */
 export function Lottery() {
@@ -47,7 +48,7 @@ export function Lottery() {
   const [winnerIdx, setWinnerIdx] = useState(-1);
   const [history, setHistory] = usePersisted<Result[]>(`mumu.tools.lottery.history.${morningToday()}`, []);
   const [showSettings, setShowSettings] = useState(false);
-  // 不抽：一直排除（例如特殊需求的學生），換天也保留
+  // 不抽：換天也保留，按「重新開始」才放回
   const [skipList, setSkipList] = usePersisted<string[]>("mumu.tools.lottery.skip", []);
   const [mark, setMark] = useState<"leave" | "drawn" | "skip">("leave");
   const todayLeaveSet = leave ?? data.todayLeave;
@@ -102,6 +103,7 @@ export function Lottery() {
   const resetDrawn = () => {
     pending.current.forEach(clearTimeout); pending.current = [];
     setDrawn(new Set()); setDrawnGroups(new Set()); setHistory([]); setResult(null); setPhase("idle"); setWinnerIdx(-1);
+    setSkipList([]);  // 不抽的也一起放回（老師回饋 2026-12-20）
   };
   const toggle = <T,>(set: Set<T>, v: T) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n; };
   /** 點名字：依上面選的「設定成」切換（同一個人只會有一種狀態） */
@@ -122,7 +124,7 @@ export function Lottery() {
   return (
     <ToolFrame title="抽籤" icon={<LotteryIcon size={34} />}
       actions={<>
-        <button type="button" className="chip px-3! py-2!" disabled={!drawn.size && !drawnGroups.size && !history.length} onClick={resetDrawn}>重新開始</button>
+        <button type="button" className="chip px-3! py-2!" disabled={!drawn.size && !drawnGroups.size && !history.length && !skipList.length} onClick={resetDrawn}>重新開始</button>
         <HideInFull><button type="button" className={`${showSettings ? "chip-on" : "chip"} px-3! py-2!`} onClick={() => setShowSettings(!showSettings)}>名單設定</button></HideInFull>
       </>}>
       <HideInFull><div className="flex flex-wrap items-center gap-3">
@@ -146,7 +148,7 @@ export function Lottery() {
             <p className="mt-1 text-sm text-muted">
               {mark === "leave" ? "今天請假，不抽；早上打卡台登記請假的會自動帶入"
                 : mark === "drawn" ? "當作已經抽過（「不重複抽」時不會再抽到）；按「重新開始」會放回"
-                : "一直不抽，換天也保留"}。再點一次就取消。轉出的學生不在名單。
+                : "不抽，換天也保留；按「重新開始」會放回"}。再點一次就取消。轉出的學生不在名單。
             </p>
             <div className="mt-2 flex flex-wrap gap-1">
               {data.pool.map((s) => {
@@ -165,26 +167,35 @@ export function Lottery() {
             <h3 className="font-black">已抽過：</h3>
             <span className="text-sm">{[...drawn].map((id) => data.pool.find((s) => s.id === id)).filter(Boolean).map((s) => pad2(s!.student_no)).join("、") || "（還沒有）"}</span>
             {drawnGroups.size > 0 && <span className="text-sm">組：{[...drawnGroups].sort().map(GROUP_LABEL).join("、")}</span>}
-            <button type="button" className="btn ml-auto" onClick={resetDrawn}>重新開始（抽過的全部放回）</button>
+            <button type="button" className="btn ml-auto" onClick={resetDrawn}>重新開始（已抽過、不抽的全部放回）</button>
           </div>
         </div>
       )}</HideInFull>
 
-      <div className="relative mt-3 grid flex-1 place-items-center">
+      <div className={`relative mt-3 flex flex-1 flex-col items-center justify-center gap-6 ${view === "wheel" ? "@3xl:flex-row" : ""}`}>
         <FullBox full="aspect-square w-full max-w-[min(78vh,960px)]" normal="aspect-square w-full max-w-[min(60vh,580px)]">
           {view === "wheel" && <Wheel items={items} winner={winnerIdx} phase={phase} />}
           {view === "tube" && <Tube phase={phase} label={result?.label} />}
           {view === "gift" && <Gift phase={phase} />}
         </FullBox>
-        {result && phase === "result" && (
-          <div className="absolute inset-0 grid place-items-center bg-paper/70 backdrop-blur-[2px]" role="status" style={view === "gift" ? { animation: "tool-pop .45s .7s both" } : undefined}>
-            <div className="card tool-pop flex flex-col items-center gap-2 border-4 border-gold-soft px-12 py-8 shadow-xl">
-              <div className="font-black leading-none tabular-nums text-ink" style={{ fontSize: "clamp(80px, 19.2cqi, 200px)" }}>{result.label}</div>
-              <div className="text-4xl font-black text-muted">{result.sub}</div>
-              <div className="mt-4 flex flex-wrap justify-center gap-3">
-                {result.group !== undefined && <button type="button" className="btn-primary px-6! py-3! text-xl" onClick={() => drawFromGroup(result.group!)}>從{GROUP_LABEL(result.group)}抽一人</button>}
-                <button type="button" className="btn px-6! py-3! text-xl" onClick={() => { setPhase("idle"); setResult(null); }}>關閉</button>
+        {/* 轉盤：結果放在旁邊（窄的畫面放在下面），不蓋住轉盤；寬的畫面先留好位置，轉盤不會跳動 */}
+        {view === "wheel" && (
+          <div className="flex w-full max-w-sm flex-col items-center justify-center @3xl:w-72 @3xl:self-stretch" role="status">
+            {result && phase === "result" ? (
+              <div className="card tool-pop flex w-full flex-col items-center gap-2 border-4 border-gold-soft px-6 py-6 shadow-xl">
+                <div className="text-lg font-black text-muted">抽到</div>
+                <div className="font-black leading-none tabular-nums text-ink" style={{ fontSize: "clamp(72px, 12cqi, 150px)" }}>{result.label}</div>
+                <div className="text-center text-3xl font-black text-muted">{result.sub}</div>
+                <ResultButtons result={result} onGroup={drawFromGroup} onClose={() => { setPhase("idle"); setResult(null); }} />
               </div>
+            ) : <div className="hidden text-center text-lg font-bold text-muted @3xl:block">{phase === "rolling" ? "轉呀轉…" : "按「轉！」開始"}</div>}
+          </div>
+        )}
+        {view !== "wheel" && result && phase === "result" && (
+          <div className="absolute inset-0 z-10 grid place-items-center bg-paper/70 backdrop-blur-[2px]" role="status" style={view === "gift" ? { animation: "tool-pop .45s .7s both" } : undefined}>
+            <div className="flex flex-col items-center gap-4">
+              {view === "tube" ? <StickResult result={result} /> : <GiftResult result={result} />}
+              <ResultButtons result={result} onGroup={drawFromGroup} onClose={() => { setPhase("idle"); setResult(null); }} />
             </div>
           </div>
         )}
@@ -196,6 +207,56 @@ export function Lottery() {
       </div>
       {history.length > 0 && <p className="mt-2 text-center text-base text-muted">剛剛抽到：{history.slice(0, 10).map((h) => h.label).join("、")}</p>}
     </ToolFrame>
+  );
+}
+
+function ResultButtons({ result, onGroup, onClose }: { result: Result; onGroup: (g: number) => void; onClose: () => void }) {
+  return (
+    <div className="mt-2 flex flex-wrap justify-center gap-3">
+      {result.group !== undefined && <button type="button" className="btn-primary px-6! py-3! text-xl" onClick={() => onGroup(result.group!)}>從{GROUP_LABEL(result.group)}抽一人</button>}
+      <button type="button" className="btn px-6! py-3! text-xl" onClick={onClose}>關閉</button>
+    </div>
+  );
+}
+
+/** 短的名字直寫在籤上；組員座號這種長的就橫寫 */
+const vertical = (t: string) => t.length <= 6 && !/[\s・]/.test(t);
+
+/** 抽籤筒抽到的：一支籤，上面寫座號和名字 */
+function StickResult({ result }: { result: Result }) {
+  const [group, name] = result.sub.includes("・") ? result.sub.split("・") : [null, result.sub];
+  return (
+    <div className="tool-pop relative flex flex-col items-center rounded-[999px_999px_28px_28px] border-[5px] px-5 pt-5 pb-8 shadow-xl"
+      style={{ background: `linear-gradient(${C.rose}, ${C.roseSoft})`, borderColor: INK, width: "clamp(120px, 15cqi, 180px)", minHeight: "min(48vh, 40cqi, 460px)" }}
+      aria-label={`抽到 ${result.label} ${result.sub}`}>
+      <div className="mb-4 h-5 w-5 rounded-full border-4" style={{ borderColor: INK, background: C.gold }} />
+      <div className="font-black leading-none tabular-nums" style={{ color: INK, fontSize: result.label.length > 2 ? "clamp(34px, 5cqi, 56px)" : "clamp(56px, 8.4cqi, 96px)" }}>{result.label}</div>
+      {group && <div className="mt-2 text-xl font-black" style={{ color: INK }}>{group}</div>}
+      <div className={`mt-4 text-center font-black ${vertical(name) ? "" : "text-2xl"}`}
+        style={{ color: INK, ...(vertical(name) ? { writingMode: "vertical-rl", letterSpacing: ".12em", fontSize: "clamp(34px, 5.4cqi, 64px)" } : {}) }}>{name}</div>
+    </div>
+  );
+}
+
+/** 禮物盒抽到的：一個禮物，上面寫座號和名字 */
+function GiftResult({ result }: { result: Result }) {
+  return (
+    <div className="tool-pop flex flex-col items-center" style={{ width: "min(clamp(240px, 32cqi, 420px), 56vh)" }} aria-label={`抽到 ${result.label} ${result.sub}`}>
+      <svg viewBox="0 0 120 40" className="-mb-1 w-1/2" aria-hidden="true">
+        <path d="M60 38 Q30 -6 18 18 Q12 34 60 38 Q90 -6 102 18 Q108 34 60 38 Z" fill={C.gold} stroke={INK} strokeWidth={4} strokeLinejoin="round" />
+        <circle cx={60} cy={36} r={6} fill={C.gold} stroke={INK} strokeWidth={4} />
+      </svg>
+      <div className="relative h-14 w-full rounded-xl border-[5px]" style={{ background: C.roseSoft, borderColor: INK }}>
+        <div className="absolute inset-y-0 left-1/2 w-[14%] -translate-x-1/2 border-x-[5px]" style={{ background: C.gold, borderColor: INK }} />
+      </div>
+      <div className="relative -mt-1 flex w-[92%] flex-col items-center rounded-b-2xl border-[5px] px-4 py-6 shadow-xl" style={{ background: C.rose, borderColor: INK }}>
+        <div className="absolute inset-y-0 left-1/2 w-[15%] -translate-x-1/2 border-x-[5px]" style={{ background: C.gold, borderColor: INK }} />
+        <div className="relative flex flex-col items-center rounded-2xl border-4 px-8 py-4" style={{ background: C.cream, borderColor: INK }}>
+          <div className="font-black leading-none tabular-nums" style={{ color: INK, fontSize: "clamp(64px, 10cqi, 120px)" }}>{result.label}</div>
+          <div className="mt-1 text-center text-4xl font-black" style={{ color: INK }}>{result.sub}</div>
+        </div>
+      </div>
+    </div>
   );
 }
 

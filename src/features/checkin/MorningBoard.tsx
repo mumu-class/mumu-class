@@ -11,7 +11,7 @@ import {
 } from "./logic/morning";
 import { defaultMorningItems } from "./logic/morning";
 import { morningToday, useMorningDay, useMorningDefaults, useMorningMutations, useMorningTransferCatchup } from "./morningApi";
-import { HolidayCard, schoolDayStatus } from "./SchoolDayGate";
+import { HolidayCard, OffDayButton, useDayInfo } from "./SchoolDayGate";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const hhmm = (t: string) => t.slice(0, 5);
@@ -30,6 +30,7 @@ export function MorningBoard() {
   const day = useMorningDay(cls.id, date, true);
   const defaults = useMorningDefaults(cls.id, date);
   const m = useMorningMutations(cls.id, date);
+  const info = useDayInfo(cls.id, date);
   const autoTried = useRef(false);
 
   // 上學日自動建立今天（已存在就不會動到）；不是上學日由老師按按鈕建立
@@ -41,11 +42,10 @@ export function MorningBoard() {
 
   if (day.error) return <ErrorBox error={day.error} />;
   if (day.isLoading) return <Loading />;
+  // 臨時停課（災防假）或假日：和中午打卡台顯示一樣的「免打卡」
+  if (info?.status === "off") return <HolidayCard classId={cls.id} date={date} teacher={teacher} info={info} />;
   if (!day.data) {
-    // 假日（規劃表放假或週末）：和中午打卡台顯示一樣的「假日，免打卡」
-    if (defaults.data && schoolDayStatus(defaults.data.isSchoolDay, date) === "holiday") {
-      return <HolidayCard classId={cls.id} date={date} teacher={teacher} />;
-    }
+    if (info?.status === "holiday") return <HolidayCard classId={cls.id} date={date} teacher={teacher} info={info} />;
     return (
       <div className="card p-6 text-center">
         <p className="text-lg font-bold">今天（{date}）還沒有早上打卡台。</p>
@@ -59,7 +59,12 @@ export function MorningBoard() {
       </div>
     );
   }
-  return <MorningToday day={day.data} students={students} teacher={teacher} m={m} />;
+  return (
+    <>
+      <MorningToday day={day.data} students={students} teacher={teacher} m={m} />
+      {teacher && day.data.status === "open" && <OffDayButton classId={cls.id} date={date} info={info} />}
+    </>
+  );
 }
 
 type Mut = ReturnType<typeof useMorningMutations>;
