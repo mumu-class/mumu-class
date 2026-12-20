@@ -1,7 +1,7 @@
 -- 課堂工具箱（2026-12-20 老師需求）
 -- 1) 課堂互動房間：搶答器「學生用自己的平板」與討論雲。學生掃 QR code 加入，不用登入。
 --    這是全站唯一開放給未登入（anon）的入口，因此只開兩個 RPC，並且：
---    - 房間代碼隨機 6 碼；老師按「關閉」才結束（老師在用就一直延長，閒置 12 小時後自動失效）
+--    - 房間代碼隨機 6 碼；老師按「關閉」才結束（老師在用就一直延長，閒置 5 小時後自動失效）
 --    - 學生只拿得到老師放進房間狀態的內容（座號、組別號碼、題目、選項），拿不到任何姓名或班級資料
 --    - 學生只能新增事件（按鈕、投票、答案），不能讀別人的事件、不能修改或刪除；每台裝置限流、內容限長
 --    - 事件時間用伺服器時間，搶答順序以伺服器收到的先後為準
@@ -17,7 +17,7 @@ create table public.class_rooms (
   state jsonb not null default '{}'::jsonb check (pg_column_size(state) <= 16000),
   version int not null default 1,
   created_at timestamptz not null default now(),
-  expires_at timestamptz not null default now() + interval '12 hours',
+  expires_at timestamptz not null default now() + interval '5 hours',
   closed_at timestamptz
 );
 create index class_rooms_class on public.class_rooms (class_id, kind, created_at desc);
@@ -88,7 +88,7 @@ begin
   if not found or r.owner_id <> auth.uid() then raise exception 'room_forbidden' using errcode = '42501'; end if;
   if p_go_in_ms is not null then v_state := v_state || jsonb_build_object('go_at', v_now + greatest(0, least(p_go_in_ms, 10000))); end if;
   update class_rooms set state = v_state, version = version + 1,
-    expires_at = greatest(expires_at, now() + interval '12 hours') -- 還在使用就延長
+    expires_at = greatest(expires_at, now() + interval '5 hours') -- 還在使用就延長
   where id = r.id;
   return jsonb_build_object('version', r.version + 1, 'go_at', v_state->'go_at', 'server_now', v_now);
 end $$;
