@@ -217,7 +217,7 @@ test("prep board is added once after break for saved data, keeping everything el
   s.boards = s.boards.filter((b) => b.kind !== "prep");
   s.boards.find((b) => b.kind === "break")!.title = "老師改過的課間";
   const next = upgradeState(s);
-  assert.deepEqual(next.boards.map((b) => b.kind).slice(0, 4), ["morning", "break", "prep", "noon"]);
+  assert.deepEqual(next.boards.map((b) => b.kind).slice(0, 5), ["morning", "homeroom", "break", "prep", "noon"]);
   assert.equal(next.boards.find((b) => b.kind === "break")!.title, "老師改過的課間");
   assert.equal(kind(next, "prep").timerBox, true);
   assert.equal(validState(next), true);
@@ -249,4 +249,25 @@ test("課間留班名單勾選：沒設定與合法設定都能存，壞資料�
   assert.equal(validState(s), false);
   br.retention = { mode: "picked", tasks: Array.from({ length: 61 }, (_, i) => String(i)), morning: [], homework: [] };
   assert.equal(validState(s), false, "最多 60 項");
+});
+
+test("現主時：舊資料沒有就補在早修後面，複製早修的任務；早修與其他看板完全不變", () => {
+  const s = initialState();
+  const old = structuredClone(s);
+  old.boards = old.boards.filter((b) => b.kind !== "homeroom");
+  const m = old.boards.find((b) => b.kind === "morning")!;
+  m.tasks = [{ id: "x1", text: "老師自己的早修任務", emphasis: "" }];
+  m.note = "老師的提醒";
+  const before = JSON.stringify(old.boards);
+  const next = upgradeState(old);
+  const h = next.boards[1];
+  assert.equal(h.kind, "homeroom");
+  assert.equal(h.name, "現主時");
+  assert.deepEqual(h.tasks.map((t) => t.text), ["老師自己的早修任務"]);
+  assert.notEqual(h.tasks[0].id, "x1");
+  assert.equal(h.note, "老師的提醒");
+  assert.equal(JSON.stringify(next.boards.filter((b) => b.kind !== "homeroom")), before, "其他看板不變");
+  assert.equal(validState(next), true);
+  const again = upgradeState(next);
+  assert.equal(again.boards.filter((b) => b.kind === "homeroom").length, 1, "不會重複加");
 });

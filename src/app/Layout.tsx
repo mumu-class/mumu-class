@@ -16,6 +16,7 @@ const NAV = [
   { to: "/seating", icon: "seating" as NavIconKey, label: "座位表", short: "座位" },
   { to: "/planner", icon: "planner" as NavIconKey, label: "課程規劃", short: "規劃" },
   { to: "/board", icon: "board" as NavIconKey, label: "班級看板", short: "看板" },
+  { to: "/tools", icon: "tools" as NavIconKey, label: "課堂工具箱", short: "工具" },
   { to: "/settings", icon: "settings" as NavIconKey, label: "設定", short: "設定" },
 ];
 
@@ -87,14 +88,14 @@ export function Layout() {
         </main>
       </div>
 
-      <nav className="print:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t border-line bg-sheet/95 backdrop-blur md:hidden"
+      <nav className="print:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-9 border-t border-line bg-sheet/95 backdrop-blur md:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         {NAV.map((n) => (
           <NavLink key={n.to} to={n.to}
             aria-label={n.label}
             className={({ isActive }) => `flex min-w-0 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-bold ${isActive ? "text-sage" : "text-muted"}`}>
             {({ isActive }) => (<>
-              <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${isActive ? "bg-sage-soft" : ""}`}><NavIcon k={n.icon} size={32} /></span>
+              <span className={`flex h-10 w-10 max-w-full items-center justify-center rounded-xl ${isActive ? "bg-sage-soft" : ""}`}><NavIcon k={n.icon} size={30} /></span>
               <span className="whitespace-nowrap">{n.short}</span>
             </>)}
           </NavLink>

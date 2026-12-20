@@ -1,0 +1,46 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { unlock, useSoundOn } from "./sound";
+
+/** 每個小工具共用的外框：返回工具箱、音效開關、全螢幕。內容區盡量大，方便 iPad 鏡像投影 */
+export function ToolFrame({ title, icon, children, actions }: { title: string; icon: ReactNode; children: ReactNode; actions?: ReactNode }) {
+  const [sound, setSound] = useSoundOn();
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const f = () => setFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", f);
+    return () => document.removeEventListener("fullscreenchange", f);
+  }, []);
+  const toggleFull = () => {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else if (el.requestFullscreen) void el.requestFullscreen().catch(() => {});
+    else el.webkitRequestFullscreen?.();
+  };
+  return (
+    <div className={`tool-frame flex min-h-[calc(100dvh-8rem)] flex-col gap-4 ${full ? "fixed inset-0 z-50 overflow-auto bg-paper p-6" : ""}`} onPointerDown={unlock}>
+      <div className="flex flex-wrap items-center gap-2">
+        {!full && <Link to="/tools" className="btn px-3! py-2!">← 工具箱</Link>}
+        <h1 className="flex items-center gap-2 text-2xl font-black">{icon}{title}</h1>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {actions}
+          <button type="button" className={`${sound ? "chip-on" : "chip"} px-3! py-2!`} aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? "🔔 音效開" : "🔕 音效關"}</button>
+          <button type="button" className="chip px-3! py-2!" onClick={toggleFull}>{full ? "結束全螢幕" : "全螢幕"}</button>
+        </div>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+    </div>
+  );
+}
+
+/** 大的切換鈕列（模式、畫面選擇） */
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="inline-flex flex-wrap gap-1 rounded-xl bg-sage-soft/60 p-1" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
+          className={`rounded-lg px-4 py-2 text-base font-bold transition ${value === o.value ? "bg-sheet text-sage shadow-sm" : "text-muted hover:text-ink"}`}>{o.label}</button>
+      ))}
+    </div>
+  );
+}

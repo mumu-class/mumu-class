@@ -5,13 +5,13 @@ import type { ReactNode, SVGProps } from "react";
  * 全部是手繪風格的 SVG：圓角、柔和的粉彩填色、深灰綠描邊；不依賴字型，各平台看起來一樣。
  */
 // 色系跟著工作台主視覺（index.css 的 sage／gold／rose／paper），只是填色略深一點讓小圖示看得清楚
-const INK = "#3f4a3f";
-const C = {
+export const INK = "#3f4a3f";
+export const C = {
   sage: "#a9c0a4", sageSoft: "#e7efe3", gold: "#e8c47e", goldSoft: "#f5ead2", rose: "#e6aea4", roseSoft: "#f8dfd8",
   blue: "#b4c8cc", blueSoft: "#e3ecec", cream: "#fffdf9",
 };
 
-function Icon({ children, size = 22, title, ...rest }: { children: ReactNode; size?: number; title?: string } & SVGProps<SVGSVGElement>) {
+export function Icon({ children, size = 22, title, ...rest }: { children: ReactNode; size?: number; title?: string } & SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke={INK} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"
       aria-hidden={title ? undefined : true} role={title ? "img" : undefined} {...rest}>
@@ -22,7 +22,7 @@ function Icon({ children, size = 22, title, ...rest }: { children: ReactNode; si
 }
 
 /** 小臉：兩個眼睛加微笑，讓圖示更可愛 */
-const Face = ({ x, y, s = 1 }: { x: number; y: number; s?: number }) => (
+export const Face = ({ x, y, s = 1 }: { x: number; y: number; s?: number }) => (
   <g transform={`translate(${x} ${y}) scale(${s})`} stroke={INK} strokeWidth={1.2}>
     <circle cx={-1.6} cy={0} r={0.45} fill={INK} stroke="none" />
     <circle cx={1.6} cy={0} r={0.45} fill={INK} stroke="none" />
@@ -107,8 +107,18 @@ export const GearIcon = (p: { size?: number }) => (
   </Icon>
 );
 
+export const ToolboxIcon = (p: { size?: number }) => (
+  <Icon {...p}>
+    <path d="M9 7 V5.2 Q9 4 10.2 4 H13.8 Q15 4 15 5.2 V7" strokeWidth={1.6} />
+    <rect x={3} y={7} width={18} height={12.5} rx={3} fill={C.rose} />
+    <path d="M3 12 H21" />
+    <rect x={10} y={10.6} width={4} height={3} rx={1} fill={C.gold} strokeWidth={1.2} />
+    <Face x={12} y={16.4} s={0.8} />
+  </Icon>
+);
+
 /** 課堂小工具等之後新增的頁面可以沿用同一組風格 */
 export const NAV_ICONS = {
-  homework: PencilIcon, checkin: CheckIcon, logs: NoteIcon, coins: CoinIcon, seating: ChairIcon, planner: BooksIcon, board: BoardIcon, settings: GearIcon,
+  tools: ToolboxIcon, homework: PencilIcon, checkin: CheckIcon, logs: NoteIcon, coins: CoinIcon, seating: ChairIcon, planner: BooksIcon, board: BoardIcon, settings: GearIcon,
 } as const;
 export type NavIconKey = keyof typeof NAV_ICONS;
