@@ -86,4 +86,13 @@ export const ScoreIcon = (p: P) => (
   </Icon>
 );
 
-export const TOOL_ICONS = { score: ScoreIcon, countdown: TimerToolIcon, stopwatch: StopwatchIcon, lottery: LotteryIcon, volume: VolumeLightIcon, cards: CardsIcon, bomb: BombIcon, buzzer: BuzzerIcon } as const;
+export const CloudIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M6.5 18.5 Q2.5 18.5 2.6 15 Q2.8 11.8 6.2 11.6 Q6.8 6.8 11.6 6.6 Q15.6 6.6 16.8 10.2 Q21.4 10.2 21.4 14.4 Q21.4 18.5 17.2 18.5 Z" fill={C.blueSoft} />
+    <Face x={12} y={13.4} s={0.95} />
+    <circle cx={8.4} cy={14.8} r={0.9} fill={C.rose} stroke="none" /><circle cx={15.6} cy={14.8} r={0.9} fill={C.rose} stroke="none" />
+    <path d="M18.5 3.5 Q20.5 3.5 20.5 5.5 M20.5 5.5 Q20.5 3.5 22.5 3.5" stroke={C.gold} strokeWidth={1.4} />
+  </Icon>
+);
+
+export const TOOL_ICONS = { cloud: CloudIcon, score: ScoreIcon, countdown: TimerToolIcon, stopwatch: StopwatchIcon, lottery: LotteryIcon, volume: VolumeLightIcon, cards: CardsIcon, bomb: BombIcon, buzzer: BuzzerIcon } as const;

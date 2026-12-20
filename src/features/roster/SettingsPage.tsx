@@ -142,6 +142,7 @@ const BACKUP_TABLES = ["classes", "students", "homework_items", "homework_assign
   "checkin_settings", "checkin_batches", "checkin_tasks", "checkin_task_marks", "checkin_events",
   "noon_items", "noon_days", "noon_day_items", "noon_day_students", "noon_marks",
   "morning_days", "morning_items", "morning_marks", "morning_leaves", "board_states",
+  "score_events", "class_rooms", "room_events",
   "student_log_batches", "student_logs", "student_log_shortcuts"];
 /** 分頁要依唯一鍵排序；沒列出的表用 id */
 const BACKUP_KEYS: Record<string, string[]> = {

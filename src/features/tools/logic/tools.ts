@@ -115,3 +115,72 @@ export function groupTotals(students: PoolStudent[], totals: Map<string, number>
   rows.forEach((r, i) => out.push({ ...r, rank: i > 0 && r.total === rows[i - 1].total ? out[i - 1].rank : i + 1 }));
   return out;
 }
+
+// ───────── 學生平板（搶答、討論雲）的計算 ─────────
+export type Ev = { id: number; device: string; seat: number | null; kind: string; round: number; body: string; at: number };
+
+/** 搶答順序：這一題的按鈕依伺服器時間排序；go_at 之前按的算犯規（這題不能再搶） */
+export function buzzResult(events: Ev[], round: number, goAt: number | null, keyOfSeat: (seat: number) => string | null): { order: string[]; fouls: string[] } {
+  const order: string[] = [], fouls: string[] = [];
+  for (const e of events) {
+    if (e.kind !== "press" || e.round !== round || e.seat === null) continue;
+    const k = keyOfSeat(e.seat);
+    if (!k || order.includes(k) || fouls.includes(k)) continue;
+    if (goAt === null || e.at < goAt) fouls.push(k); else order.push(k);
+  }
+  return { order, fouls };
+}
+
+/** 投票：每台平板以最後一票為準 */
+export function voteCounts(events: Ev[], round: number, optionCount: number): { counts: number[]; voters: number } {
+  const last = new Map<string, number>();
+  for (const e of events) if (e.kind === "vote" && e.round === round) { const i = Number(e.body); if (Number.isInteger(i) && i >= 0 && i < optionCount) last.set(e.device, i); }
+  const counts = Array.from({ length: optionCount }, () => 0);
+  for (const i of last.values()) counts[i]++;
+  return { counts, voters: last.size };
+}
+
+/** 答題：每個座號只算第一個答案，依送出先後排序；secs＝開始後幾秒 */
+export function answerList(events: Ev[], round: number, startAt: number | null): { seat: number; body: string; at: number; secs: number | null; id: number }[] {
+  const seen = new Set<number>();
+  const out: { seat: number; body: string; at: number; secs: number | null; id: number }[] = [];
+  for (const e of events) {
+    if (e.kind !== "answer" || e.round !== round || e.seat === null || !e.body.trim() || seen.has(e.seat)) continue;
+    seen.add(e.seat);
+    out.push({ seat: e.seat, body: e.body.trim(), at: e.at, secs: startAt ? Math.max(0, (e.at - startAt) / 1000) : null, id: e.id });
+  }
+  return out;
+}
+
+/** 正規化：全形轉半形、去空白標點、英文小寫，用來比較答案像不像 */
+export function normText(s: string): string {
+  return s.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+}
+function bigrams(s: string): string[] { if (s.length < 2) return [s]; const out: string[] = []; for (let i = 0; i < s.length - 1; i++) out.push(s.slice(i, i + 2)); return out; }
+export function similar(a: string, b: string): boolean {
+  const x = normText(a), y = normText(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  if (s.length >= 2 && l.includes(s)) return true;
+  const A = bigrams(x), B = bigrams(y);
+  const inter = A.filter((g) => B.includes(g)).length;
+  return (2 * inter) / (A.length + B.length) >= 0.6;
+}
+
+/** 集思廣益：相似的想法聚成一朵雲，人數多的排前面（雲比較大） */
+export function ideaClouds(ideas: { id: number; body: string }[]): { label: string; items: { id: number; body: string }[] }[] {
+  const clouds: { label: string; items: { id: number; body: string }[] }[] = [];
+  for (const it of ideas) {
+    if (!it.body.trim()) continue;
+    const c = clouds.find((cl) => cl.items.some((x) => similar(x.body, it.body)));
+    if (c) c.items.push(it); else clouds.push({ label: it.body.trim(), items: [it] });
+  }
+  for (const c of clouds) {
+    // 標題用出現最多次的寫法（一樣多取最短）
+    const freq = new Map<string, number>();
+    for (const x of c.items) freq.set(x.body.trim(), (freq.get(x.body.trim()) ?? 0) + 1);
+    c.label = [...freq.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0];
+  }
+  return clouds.sort((a, b) => b.items.length - a.items.length);
+}

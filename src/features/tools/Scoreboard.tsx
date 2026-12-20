@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useClassData } from "../../lib/classData";
-import { GROUP_LABEL, SCORE_STEPS, groupTotals, pad2, scoreTotals, topStudents, type ScoreLog } from "./logic/tools";
+import { GROUP_LABEL, SCORE_STEPS, groupTotals, pad2, scoreTotals, topStudents } from "./logic/tools";
+import { useScoreMutations, useScores } from "./scoreApi";
+import { useToast } from "../../shared/Toast";
 import { buzz, chime, tick, unlock } from "./sound";
 import { Segmented, ToolFrame } from "./ToolFrame";
 import { ScoreIcon } from "./ToolIcons";
@@ -8,19 +10,20 @@ import { useToolsClass } from "./useToolsClass";
 
 /**
  * 課堂計分器（2026-12-20 老師需求）：上課時記下每位學生被加（扣）了多少 MUMU 幣，下課一次發給學生。
- * 目前不連動 MUMU 銀行：紀錄只存在這台 iPad（換裝置或清除瀏覽資料會不見），發完後手動按「重置」。
+ * 目前不連動 MUMU 銀行。紀錄存在資料庫（換裝置也看得到），發完後手動按「重置」；重置與復原只做標記，不刪除紀錄。
  */
 export function Scoreboard() {
   const { cls } = useClassData();
   const data = useToolsClass();
-  const KEY = `mumu.tools.score.${cls.id}`;
-  const [log, setLog] = useState<ScoreLog[]>(() => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } });
+  const toast = useToast();
+  const scores = useScores(cls.id);
+  const m = useScoreMutations(cls.id);
+  const log = useMemo(() => scores.data ?? [], [scores.data]);
   const [step, setStep] = useState<number>(1);
   const [sign, setSign] = useState<"plus" | "minus">("plus");
   const [view, setView] = useState<"seat" | "number">("seat");
   const [panel, setPanel] = useState<"none" | "summary" | "reset">("none");
   const [flash, setFlash] = useState<{ id: string; delta: number; n: number } | null>(null);
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(log.slice(-2000))); } catch { /* */ } }, [log, KEY]);
   const totals = useMemo(() => scoreTotals(log), [log]);
   const layout = data.layout;
   const useSeat = view === "seat" && !!layout && data.seatOf.size > 0;
@@ -28,11 +31,11 @@ export function Scoreboard() {
   const add = (studentId: string) => {
     unlock();
     const delta = sign === "plus" ? step : -step;
-    setLog((l) => [...l, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, studentId, delta, at: Date.now() }]);
+    m.add.mutate({ studentId, delta }, { onError: () => toast("沒有存到，請再按一次") });
     setFlash({ id: studentId, delta, n: Date.now() });
     if (delta > 0) (step >= 50 ? chime : () => tick(true))(); else buzz();
   };
-  const undo = () => setLog((l) => l.slice(0, -1));
+  const undo = () => m.undo.mutate(undefined, { onError: () => toast("沒有復原，請再按一次") });
   const last = log[log.length - 1];
   const lastStudent = last ? data.pool.find((s) => s.id === last.studentId) : undefined;
   const sum = [...totals.values()].reduce((a, b) => a + b, 0);
@@ -85,7 +88,7 @@ export function Scoreboard() {
         <div className="card mt-3 flex flex-wrap items-center gap-3 border-2 border-rose p-4">
           <p className="flex-1 text-lg font-black">MUMU 幣都發給學生了嗎？重置後這節課的紀錄會全部歸零（不會影響 MUMU 銀行）。</p>
           <button type="button" className="btn px-5! py-2! text-lg" onClick={() => setPanel("none")}>還沒</button>
-          <button type="button" className="btn-primary bg-rose-ink px-5! py-2! text-lg" onClick={() => { setLog([]); setPanel("none"); setFlash(null); }}>確定重置</button>
+          <button type="button" className="btn-primary bg-rose-ink px-5! py-2! text-lg" disabled={m.reset.isPending} onClick={() => m.reset.mutate(undefined, { onSuccess: () => { setPanel("none"); setFlash(null); toast("已重置"); }, onError: () => toast("沒有重置成功，請再試一次") })}>確定重置</button>
         </div>
       )}
       {panel === "summary" && <Summary pool={data.pool} totals={totals} onClose={() => setPanel("none")} />}
@@ -105,7 +108,7 @@ export function Scoreboard() {
           <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-8">{data.pool.map((s) => tile(s.id))}</div>
         )}
       </div>
-      <p className="mt-2 text-center text-sm text-muted">紀錄只存在這台 iPad，不會連動 MUMU 銀行；發完 MUMU 幣後按「重置」。</p>
+      <p className="mt-2 text-center text-sm text-muted">{scores.error ? "讀不到紀錄，請確認網路" : "紀錄會自動儲存，換裝置也看得到；不會連動 MUMU 銀行。發完 MUMU 幣後按「重置」。"}</p>
     </ToolFrame>
   );
 }

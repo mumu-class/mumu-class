@@ -69,3 +69,26 @@ describe("課堂計分器", () => {
     expect(groupTotals(st, t)).toEqual([{ group: 2, total: 50, rank: 1 }, { group: 1, total: 20, rank: 2 }]);
   });
 });
+
+import { answerList, buzzResult, ideaClouds, similar, voteCounts } from "./tools";
+describe("學生平板", () => {
+  const ev = (id: number, seat: number, kind: string, at: number, body = "", round = 1, device = `d${seat}`) => ({ id, device, seat, kind, round, body, at });
+  it("搶答：開始前按犯規，之後依伺服器時間排序，同組只算一次", () => {
+    const groupOf: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 3 };
+    const r = buzzResult([ev(1, 4, "press", 900), ev(2, 3, "press", 1100), ev(3, 2, "press", 1150), ev(4, 1, "press", 1200), ev(5, 4, "press", 1300), ev(6, 3, "press", 999, "", 0)], 1, 1000, (s) => `g${groupOf[s]}`);
+    expect(r).toEqual({ order: ["g2", "g1"], fouls: ["g3"] });
+  });
+  it("投票以最後一票為準；答題只算第一個答案、依先後", () => {
+    const es = [ev(1, 1, "vote", 1, "0"), ev(2, 2, "vote", 2, "1"), ev(3, 1, "vote", 3, "1"), ev(4, 3, "vote", 4, "9")];
+    expect(voteCounts(es, 1, 2)).toEqual({ counts: [0, 2], voters: 2 });
+    const as = answerList([ev(1, 2, "answer", 1500, "  光合作用 "), ev(2, 1, "answer", 1200, "呼吸"), ev(3, 2, "answer", 1600, "改答案")].sort((a, b) => a.at - b.at), 1, 1000);
+    expect(as.map((a) => [a.seat, a.body, a.secs])).toEqual([[1, "呼吸", 0.2], [2, "光合作用", 0.5]]);
+  });
+  it("相似的想法聚在一起", () => {
+    expect(similar("回收", "資源回收")).toBe(true);
+    expect(similar("少用塑膠袋", "少用塑膠袋！")).toBe(true);
+    expect(similar("節約用水", "騎腳踏車")).toBe(false);
+    const c = ideaClouds([{ id: 1, body: "資源回收" }, { id: 2, body: "騎腳踏車" }, { id: 3, body: "回收" }, { id: 4, body: "資源回收" }]);
+    expect(c.map((x) => [x.label, x.items.length])).toEqual([["資源回收", 3], ["騎腳踏車", 1]]);
+  });
+});

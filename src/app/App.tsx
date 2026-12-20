@@ -25,7 +25,7 @@ import { PlannerPage } from "../features/planner/PlannerPage";
 import { SettingsPage } from "../features/roster/SettingsPage";
 import { ToolsHome } from "../features/tools/ToolsHome";
 import { ToolPage } from "../features/tools/ToolPage";
-import { BuzzJoin } from "../features/tools/BuzzJoin";
+import { JoinPage } from "../features/tools/JoinPage";
 import { SeatingPage } from "../features/seating/SeatingPage";
 import { SeatingPrint } from "../features/seating/SeatingPrint";
 import { SeatingShow } from "../features/seating/SeatingShow";
@@ -53,9 +53,9 @@ export function App() {
       </div>
     );
   }
-  // 學生平板的搶答頁：不用登入（只用即時傳訊，不讀寫資料庫）
+  // 學生平板的加入頁（搶答器、討論雲）：不用登入，只能呼叫 room_peek／room_submit
   if (location.pathname.startsWith("/join/")) {
-    return <Routes><Route path="/join/:code" element={<BuzzJoin />} /></Routes>;
+    return <Routes><Route path="/join/:code" element={<JoinPage />} /></Routes>;
   }
   if (loading) return <Loading />;
   if (!session) {
