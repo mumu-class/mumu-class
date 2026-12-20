@@ -56,6 +56,18 @@ describe("時間與音量", () => {
 });
 
 import { groupTotals, scoreTotals, topStudents } from "./tools";
+describe("笑臉加碼", () => {
+  it("一個笑臉 5 元：+1 變 5×笑臉，其他加 5×笑臉；扣分不加碼", async () => {
+    const { boostedDelta } = await import("./tools");
+    expect(boostedDelta(1, 0, "plus")).toBe(1);
+    expect(boostedDelta(1, 1, "plus")).toBe(5);
+    expect(boostedDelta(1, 2, "plus")).toBe(10);
+    expect(boostedDelta(5, 1, "plus")).toBe(10);
+    expect(boostedDelta(100, 5, "plus")).toBe(125);
+    expect(boostedDelta(10, 3, "minus")).toBe(-10);
+  });
+});
+
 describe("課堂計分器", () => {
   const st = [1, 2, 3, 4].map((n) => ({ id: `s${n}`, student_no: n, name_zh: `生${n}`, group: n <= 2 ? 1 : 2 }));
   const log = [

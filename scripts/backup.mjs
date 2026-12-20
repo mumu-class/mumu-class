@@ -12,7 +12,7 @@ const TABLES = ["classes", "students", "homework_items", "homework_assignments",
   "checkin_settings", "checkin_batches", "checkin_tasks", "checkin_task_marks", "checkin_events",
   "noon_items", "noon_days", "noon_day_items", "noon_day_students", "noon_marks",
   "morning_days", "morning_items", "morning_marks", "morning_leaves", "board_states",
-  "score_events", "class_rooms", "room_events",
+  "score_events", "score_settings", "class_rooms", "room_events",
   "student_log_batches", "student_logs", "student_log_shortcuts", "holidays", "audit_log"];
 const PAGE = 1000;
 // 分頁要依唯一鍵排序，否則每頁的順序不保證一致；沒列出的表用 id

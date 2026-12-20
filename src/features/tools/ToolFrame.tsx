@@ -5,6 +5,17 @@ import { unlock, useSoundOn } from "./sound";
 /** 在「組合畫面」裡：工具放在面板中，外框變精簡（沒有返回、音效與全螢幕由組合畫面統一控制） */
 export const EmbeddedContext = createContext(false);
 export const useEmbedded = () => useContext(EmbeddedContext);
+/** 工具是否在全螢幕（工具可以藉此只留下主畫面，例如抽籤只放大圖案） */
+const FullContext = createContext(false);
+export const useToolFull = () => useContext(FullContext);
+/** 全螢幕時收起來的部分（設定列、名單…） */
+export function HideInFull({ children }: { children: ReactNode }) {
+  return useToolFull() ? null : <>{children}</>;
+}
+/** 依全螢幕與否換 className（例如全螢幕時放大圖案） */
+export function FullBox({ full, normal, children }: { full: string; normal: string; children: ReactNode }) {
+  return <div className={useToolFull() ? full : normal}>{children}</div>;
+}
 
 /** 每個小工具共用的外框：返回工具箱、音效開關、全螢幕。內容區盡量大，方便 iPad 鏡像投影 */
 export function ToolFrame({ title, icon, children, actions }: { title: string; icon: ReactNode; children: ReactNode; actions?: ReactNode }) {
@@ -41,12 +52,12 @@ export function ToolFrame({ title, icon, children, actions }: { title: string; i
         {!full && <Link to="/tools" className="btn px-3! py-2!">← 工具箱</Link>}
         <h1 className="flex items-center gap-2 text-2xl font-black">{icon}{title}</h1>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {actions}
+          <FullContext.Provider value={full}>{actions}</FullContext.Provider>
           <button type="button" className={`${sound ? "chip-on" : "chip"} px-3! py-2!`} aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? "🔔 音效開" : "🔕 音效關"}</button>
           <button type="button" className="chip px-3! py-2!" onClick={toggleFull}>{full ? "結束全螢幕" : "全螢幕"}</button>
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col"><FullContext.Provider value={full}>{children}</FullContext.Provider></div>
     </div>
   );
 }

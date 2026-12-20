@@ -3,6 +3,7 @@ const TEXT = new Map([
   ["checkin_stale", "狀態已變動，無法復原"],
   ["checkin_archived", "這項任務已經封存，不能再修改"],
   ["checkin_exempt", "這位同學這一項免交"],
+  ["checkin_moved", "這一項已經移到一般打卡台，請到那邊打卡"],
   ["checkin_no_student", "名單已更新，請重新整理"],
   ["checkin_forbidden", "沒有權限，請重新登入"],
   ["checkin_not_undoable", "這個動作不能復原"],

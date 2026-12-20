@@ -6,7 +6,7 @@ import type {
 } from "../../lib/types";
 import { checkinErrorText, isRuleError } from "./logic/errors";
 
-const TASK_COLS = "id,class_id,slot,name,task_date,due_date,note,status,batch_id,archived_at,"
+const TASK_COLS = "id,class_id,slot,name,task_date,due_date,note,status,batch_id,archived_at,auto_transfer,morning_item_id,"
   + "checkin_task_marks(student_id,student_no,name_zh,state,done_at,removed_at)";
 
 export const checkinKeys = {
@@ -45,7 +45,7 @@ export function useOpenTasks(classId: string, live = false) {
   });
 }
 
-/** 某一次封存的任務（最多 4 項） */
+/** 某一次封存的任務（最多 6 項） */
 export function useBatchTasks(batchId: string | null) {
   return useQuery({
     queryKey: checkinKeys.batch(batchId ?? ""),

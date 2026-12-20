@@ -12,6 +12,8 @@ export type MorningKind = "bag" | "submit" | "extra";
 export type MorningItem = {
   id: string; day_id: string; kind: MorningKind; name: string; detail: string;
   homework_item_id: string | null; deadline: string; sort_order: number;
+  /** 期限到時還有人沒完成，已搬到一般打卡台 */
+  moved_at?: string | null;
 };
 export type MorningMark = { item_id: string; student_id: string; result: "ontime" | "late"; done_at: string };
 export type MorningDay = {

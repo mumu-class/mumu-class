@@ -27,3 +27,19 @@ export function randomAssign(studentIds: string[], rows: number, cols: number, r
   }
   return allSeats(rows, cols).map((p, i) => ({ ...p, student_id: ids[i] ?? null }));
 }
+
+/** 每一組的座號（第一組在前；組內由前排到後排），空位不列。列印組別卡用 */
+export function groupMembers<T extends { row: number; col: number; student_id: string | null }>(
+  seats: T[], rows: number, cols: number,
+): { group: number; name: string; studentIds: string[] }[] {
+  const out: { group: number; name: string; studentIds: string[] }[] = [];
+  for (let col = cols - 1; col >= 0; col--) {
+    const ids: string[] = [];
+    for (let r = 0; r < rows; r++) {
+      const s = seats.find((x) => x.row === r && x.col === col);
+      if (s?.student_id) ids.push(s.student_id);
+    }
+    out.push({ group: groupNo(col, cols), name: groupName(col, cols), studentIds: ids });
+  }
+  return out;
+}

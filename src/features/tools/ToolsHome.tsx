@@ -9,7 +9,7 @@ export const TOOLS = [
   { key: "cards", name: "大風吹朗讀卡", desc: "吹到誰，誰就起來讀", tone: "bg-gold-soft" },
   { key: "bomb", name: "炸彈超人", desc: "座號＋圖形，最慢起立答題", tone: "bg-rose" },
   { key: "cloud", name: "討論雲", desc: "投票・答題・集思廣益", tone: "bg-[#e3ecec]" },
-  { key: "score", name: "課堂計分器", desc: "記下這節課要給的 MUMU 幣", tone: "bg-sage-soft" },
+  { key: "score", name: "MUMU 撲滿", desc: "記下這節課要給的 MUMU 幣，笑臉可以加碼", tone: "bg-sage-soft" },
   { key: "buzzer", name: "搶答器", desc: "iPad・學生平板掃碼・老師記錄", tone: "bg-gold-soft" },
 ] as const;
 export type ToolKey = typeof TOOLS[number]["key"];

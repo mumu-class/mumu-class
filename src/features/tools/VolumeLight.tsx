@@ -7,7 +7,7 @@ import { VolumeLightIcon } from "./ToolIcons";
 
 const KEY = "mumu.tools.volume";
 function load() {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "{}"); return { yellow: Number(v.yellow) || 55, red: Number(v.red) || 70 }; } catch { return { yellow: 55, red: 70 }; }
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "{}"); return { yellow: Number(v.yellow) || 55, red: Number(v.red) || 70, gain: Number(v.gain) || 3 }; } catch { return { yellow: 55, red: 70, gain: 3 }; }
 }
 
 /**
@@ -18,15 +18,18 @@ export function VolumeLight() {
   const init = load();
   const [yellowAt, setYellow] = useState(init.yellow);
   const [redAt, setRed] = useState(init.red);
+  // 靈敏度（老師回饋：iPad 收到的聲音偏小）：把收到的音量放大幾倍再判斷
+  const [gain, setGain] = useState(init.gain);
+  const [silent, setSilent] = useState(false);
   const [level, setLevel] = useState(0);
   const [light, setLight] = useState<Light>("green");
   const [on, setOn] = useState(false);
   const [error, setError] = useState("");
   const [redCount, setRedCount] = useState(0);
   const stop = useRef<() => void>(() => {}) as React.MutableRefObject<() => void> & { running?: boolean };
-  const th = useRef({ yellowAt, redAt });
-  th.current = { yellowAt, redAt };
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ yellow: yellowAt, red: redAt })); } catch { /* */ } }, [yellowAt, redAt]);
+  const th = useRef({ yellowAt, redAt, gain });
+  th.current = { yellowAt, redAt, gain };
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ yellow: yellowAt, red: redAt, gain })); } catch { /* */ } }, [yellowAt, redAt, gain]);
   useEffect(() => () => stop.current(), []);
   // 切到其他 App（例如電子書）時 iPad 會關掉麥克風；回來時自動重新開始偵測（不行的話請老師再按一次）
   const wanted = useRef(false);
@@ -43,14 +46,22 @@ export function VolumeLight() {
     if (!ctx || !navigator.mediaDevices?.getUserMedia) { setError("這台裝置的瀏覽器不支援麥克風偵測。"); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      // iPad 的 Safari：取得麥克風後要再喚醒一次音訊，而且分析器要接到輸出（音量 0）才會一直收到聲音
+      if (ctx.state !== "running") await ctx.resume().catch(() => {});
       const src = ctx.createMediaStreamSource(stream);
       const an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
+      const mute = ctx.createGain(); mute.gain.value = 0; an.connect(mute); mute.connect(ctx.destination);
       const buf = new Float32Array(an.fftSize);
-      let smooth = 0, raf = 0, aboveSince = 0, lastShh = 0, lastLight: Light = "green";
+      let smooth = 0, raf = 0, aboveSince = 0, lastShh = 0, lastLight: Light = "green", heardAt = performance.now(), quiet = false;
       const loop = () => {
         an.getFloatTimeDomainData(buf);
         let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-        const lv = rmsToLevel(Math.sqrt(sum / buf.length));
+        const rms = Math.sqrt(sum / buf.length);
+        // 5 秒都完全沒收到聲音：多半是麥克風沒有真的打開，提示老師
+        if (rms > 0.0005) heardAt = performance.now();
+        const q = performance.now() - heardAt > 5000;
+        if (q !== quiet) { quiet = q; setSilent(q); }
+        const lv = rmsToLevel(Math.min(1, rms * th.current.gain));
         smooth = smooth * 0.85 + lv * 0.15;
         const v = Math.round(smooth);
         setLevel(v);
@@ -64,7 +75,7 @@ export function VolumeLight() {
         raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
-      const end = () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); src.disconnect(); stop.running = false; setOn(false); setLevel(0); setLight("green"); };
+      const end = () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); src.disconnect(); an.disconnect(); mute.disconnect(); stop.running = false; setOn(false); setLevel(0); setLight("green"); setSilent(false); };
       stop.current = () => { wanted.current = false; end(); };
       // 系統把麥克風關掉時（切到其他 App），停止畫面更新，回來再自動開
       stream.getTracks().forEach((t) => { t.onended = end; });
@@ -112,12 +123,16 @@ export function VolumeLight() {
           {on ? <button type="button" className="btn px-10! py-4! text-2xl" onClick={() => stop.current()}>停止偵測</button>
             : <button type="button" className="btn-primary px-12! py-4! text-2xl" onClick={() => void start(false)}>開始偵測</button>}
           {error && <p className="max-w-xl text-center font-bold text-rose-ink">{error}</p>}
+          {on && silent && <p className="max-w-xl text-center font-bold text-rose-ink">麥克風好像沒有收到聲音。請按「停止偵測」再按「開始偵測」；如果還是不行，請到 iPad「設定 → Safari → 麥克風」確認是「允許」。</p>}
           <div className="card grid w-full max-w-xl gap-3 p-4">
             <label className="grid gap-1 font-bold">黃燈：音量超過 {yellowAt}
               <input type="range" min={10} max={95} value={yellowAt} onChange={(e) => { const v = Number(e.target.value); setYellow(v); if (v >= redAt) setRed(Math.min(100, v + 5)); }} className="accent-[#c08a57]" />
             </label>
             <label className="grid gap-1 font-bold">紅燈：音量超過 {redAt}（持續 1 秒）
               <input type="range" min={15} max={100} value={redAt} onChange={(e) => { const v = Number(e.target.value); setRed(v); if (v <= yellowAt) setYellow(Math.max(5, v - 5)); }} className="accent-[#94483f]" />
+            </label>
+            <label className="grid gap-1 font-bold">靈敏度：放大 {gain} 倍（音量條動得太少就調高）
+              <input type="range" min={1} max={10} value={gain} onChange={(e) => setGain(Number(e.target.value))} className="accent-[#5f7a5c]" />
             </label>
             <p className="text-sm text-muted">聲音只在這台 iPad 上即時計算，不會錄音或上傳。每間教室不同，先讓全班安靜、再正常討論，看音量條調整兩條線。</p>
           </div>

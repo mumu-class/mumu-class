@@ -75,7 +75,9 @@ do $$
 declare cls uuid := '0c000000-0000-0000-0000-0000000000f1'; s1 uuid := '5f000000-0000-0000-0000-000000000001'; s2 uuid := '5f000000-0000-0000-0000-000000000002';
 begin
   perform score_add(cls, s1, 10); perform score_add(cls, s1, 5); perform score_add(cls, s2, -1);
-  begin perform score_add(cls, s1, 7); assert false, '只能 1/5/10/50/100'; exception when check_violation then null; end;
+  -- 笑臉加碼後可以是其他數字（2026-12-20 起），但不能是 0 或超過 1000
+  begin perform score_add(cls, s1, 0); assert false, '不能是 0'; exception when check_violation then null; end;
+  begin perform score_add(cls, s1, 1001); assert false, '不能超過 1000'; exception when check_violation then null; end;
   perform score_undo(cls);
   assert (select sum(delta) from score_events where class_id = cls and undone_at is null and cleared_at is null) = 15, '復原最後一筆';
   assert score_reset(cls) = 3, '重置標記全部';

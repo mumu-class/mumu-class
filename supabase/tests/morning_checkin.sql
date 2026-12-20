@@ -61,12 +61,13 @@ begin
   assert (select status from morning_days where id = d) = 'archived', '轉完應封存';
   assert (select count(*) from homework_assignments where class_id = '0c000000-0000-0000-0000-0000000000e1' and assigned_date = '2026-12-17') = 2,
     '只有有人沒完成的加項轉成作業（固定項目、全員完成的不轉）';
+  -- 放到比對到的項目（國習），另外一份作業，說明照抄名稱並註記日期
   assert (select count(*) from homework_checks c join homework_assignments a on a.id = c.assignment_id
-          where a.item_id = '1e000000-0000-0000-0000-000000000001' and a.assigned_date = '2026-12-17' and c.status = 'missing') = 2, '國習訂正 2 人缺交';
+          where a.item_id = '1e000000-0000-0000-0000-000000000001' and a.note = '國習訂正（12/17 早修）' and c.status = 'missing') = 2, '國習訂正 2 人缺交';
   assert exists (select 1 from homework_assignments a join homework_items i on i.id = a.item_id
-                 where i.subject = '其他' and i.name = '早上加項' and a.note = '寫心得'), '打字項目歸到其他／早上加項';
+                 where i.subject = '其他' and i.name = '早修任務' and a.note = '寫心得（12/17 早修）'), '比對不到的放其他／早修任務';
   assert (select c.status from homework_checks c join homework_assignments a on a.id = c.assignment_id
-          where a.note = '寫心得' and c.student_id = s3) = 'missing', '請假也記缺交';
+          where a.note = '寫心得（12/17 早修）' and c.student_id = s3) = 'missing', '請假也記缺交';
   assert morning_transfer_mine() = 0, '轉過不會再轉';
   -- 既有資料不變
   assert (select count(*) from homework_checks where assignment_id = '2e000000-0000-0000-0000-000000000001') = 1, '既有作業紀錄不變';

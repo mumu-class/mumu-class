@@ -32,6 +32,7 @@ export function TaskCard({ slot, task, onTap, onEdit, onAdd }: {
       <div className="flex items-center gap-2">
         <span className="text-xs text-muted tabular-nums">{pad2(slot)}</span>
         <h2 className="min-w-0 flex-1 truncate text-xl font-black">{task.name}</h2>
+        {task.morning_item_id && task.status === "open" && <span className="chip shrink-0 text-xs">早上移來</span>}
         <span className="shrink-0 font-bold tabular-nums">{done} / {total} 完成</span>
         {onEdit && <button type="button" className="btn px-2 py-1 text-sm" onClick={onEdit}>編輯</button>}
       </div>

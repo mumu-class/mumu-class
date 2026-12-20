@@ -8,7 +8,7 @@ import { must, supabase } from "../../lib/supabase";
 import { defaultMorningItems, morningSchoolDay, type MorningDay, type NewMorningItem } from "./logic/morning";
 
 const DAY_COLS = "id,class_id,date,status,transferred_at,transfer_summary,"
-  + "morning_items(id,day_id,kind,name,detail,homework_item_id,deadline,sort_order),"
+  + "morning_items(id,day_id,kind,name,detail,homework_item_id,deadline,sort_order,moved_at),"
   + "morning_marks(item_id,student_id,result,done_at),morning_leaves(student_id)";
 
 export const morningKeys = {
@@ -49,7 +49,10 @@ export function useMorningDefaults(classId: string, date: string) {
   return { data: out, error, ready };
 }
 
-/** 17:00 後（或之前的天）還沒轉的：把當天加項的缺交轉到作業小管家並封存。排程沒跑時由畫面補做，一次 */
+/**
+ * 排程沒跑時由畫面補做（一次）：早上加項到期限搬到一般打卡台、17:05 一般打卡台轉作業小管家並封存、
+ * 早上打卡台 17:05 封存。早上和一般打卡台打開時都會呼叫
+ */
 export function useMorningTransferCatchup(classId: string) {
   const qc = useQueryClient();
   const done = useRef(false);
@@ -60,6 +63,7 @@ export function useMorningTransferCatchup(classId: string) {
       if (typeof data === "number" && data > 0) {
         qc.invalidateQueries({ queryKey: morningKeys.all });
         qc.invalidateQueries({ queryKey: ["assignments", classId] });
+        qc.invalidateQueries({ queryKey: ["checkin"] });
       }
     });
   }, [classId, qc]);

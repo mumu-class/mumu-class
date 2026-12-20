@@ -38,6 +38,9 @@ export function DiscussionCloud() {
   const [hiddenList, setHiddenList] = usePersisted<number[]>(`mumu.tools.cloud.hidden.${host.room?.id ?? "none"}`, [], "local");
   const hidden = new Set(hiddenList);
   const setHidden = (f: (h: Set<number>) => Set<number>) => setHiddenList([...f(hidden)]);
+  // 重置：清掉題目、選項和畫面上的結果（學生的回應仍留在這一輪的紀錄裡，不刪除），回到還沒開始的樣子
+  const [clearedRound, setClearedRound] = usePersisted<number>(`mumu.tools.cloud.cleared.${host.room?.id ?? "none"}`, -1, "local");
+  const [askReset, setAskReset] = useState(false);
   const [, setClock] = useState(0);
   useEffect(() => { const id = window.setInterval(() => setClock((c) => c + 1), 2000); return () => window.clearInterval(id); }, []);
   useEffect(() => {
@@ -52,6 +55,7 @@ export function DiscussionCloud() {
   }, [host.room?.id]);
 
   const round = st?.round ?? 0;
+  const fresh = round === 0 || round === clearedRound;
   const collecting = !!st?.open;
   useEffect(() => setFast(collecting), [collecting]);
   const cleanOptions = options.map((o) => o.trim()).filter(Boolean);
@@ -62,13 +66,27 @@ export function DiscussionCloud() {
     await host.setState({ mode, round: round + 1, open: true, question: question.trim(), options: mode === "vote" ? cleanOptions : [], seats, names }, 0);
   };
   const stopCollect = async () => { if (st) await host.setState({ ...st, open: false }); };
+  const reset = async () => {
+    setAskReset(false); setQuestion(""); setOptions(["", ""]); setHiddenList([]);
+    if (st) { await host.setState({ ...st, round: round + 1, open: false, question: "", options: [] }); setClearedRound(round + 1); }
+  };
   const label = (seat: number) => `${pad2(seat)}${showNames && nameOf.get(seat) ? ` ${nameOf.get(seat)}` : ""}`;
   const online = onlineSeats(host.events, host.serverNow());
   const rMode = st && st.round > 0 ? st.mode : mode;
 
   return (
     <ToolFrame title="討論雲" icon={<CloudIcon size={34} />}
-      actions={<button type="button" className={`${showNames ? "chip-on" : "chip"} px-3! py-2!`} onClick={() => setShowNames(!showNames)}>{showNames ? "顯示姓名" : "只顯示座號"}</button>}>
+      actions={<>
+        <button type="button" className="chip px-3! py-2!" disabled={fresh && !question && !options.some(Boolean)} onClick={() => setAskReset(true)}>重置</button>
+        <button type="button" className={`${showNames ? "chip-on" : "chip"} px-3! py-2!`} onClick={() => setShowNames(!showNames)}>{showNames ? "顯示姓名" : "只顯示座號"}</button>
+      </>}>
+      {askReset && (
+        <div className="card mb-3 flex flex-wrap items-center gap-3 border-2 border-rose p-4">
+          <p className="flex-1 text-lg font-black">要重置嗎？題目、選項和畫面上的結果會清空，回到還沒開始的樣子（學生不用重新加入）。</p>
+          <button type="button" className="btn px-5! py-2! text-lg" onClick={() => setAskReset(false)}>不要</button>
+          <button type="button" className="btn-primary bg-rose-ink px-5! py-2! text-lg" onClick={() => void reset()}>確定重置</button>
+        </div>
+      )}
       <JoinPanel code={host.room?.code} status={host.status} online={online} onRenew={async () => { await host.close(); }} />
 
       <div className="card mt-3 grid gap-3 p-4">
@@ -77,7 +95,7 @@ export function DiscussionCloud() {
             options={[{ value: "vote", label: "📊 投票" }, { value: "answer", label: "⚡ 答題（依速度）" }, { value: "idea", label: "☁️ 集思廣益" }]} />
           <div className="ml-auto flex gap-2">
             {collecting ? <button type="button" className="btn px-6! py-3! text-xl" onClick={() => void stopCollect()}>停止收集</button>
-              : <button type="button" className="btn-primary px-8! py-3! text-xl" disabled={!canStart} onClick={() => void startCollect()}>{round > 0 ? "出下一題" : "開始收集"}</button>}
+              : <button type="button" className="btn-primary px-8! py-3! text-xl" disabled={!canStart} onClick={() => void startCollect()}>{!fresh ? "出下一題" : "開始收集"}</button>}
           </div>
         </div>
         {!collecting && (
@@ -101,7 +119,7 @@ export function DiscussionCloud() {
       </div>
 
       <div className="mt-3 flex-1">
-        {round === 0 ? <p className="card p-8 text-center text-2xl font-bold text-muted">寫好題目（投票要寫選項），按「開始收集」。學生的回應會出現在這裡。</p>
+        {fresh ? <p className="card p-8 text-center text-2xl font-bold text-muted">寫好題目（投票要寫選項），按「開始收集」。學生的回應會出現在這裡。</p>
           : rMode === "vote" ? <VoteView events={host.events} round={round} options={st?.options ?? []} />
           : rMode === "answer" ? <AnswerView events={host.events} round={round} startAt={st?.go_at ?? null} label={label} hidden={hidden} onHide={(id) => setHidden((h) => new Set(h).add(id))} />
           : <IdeaView events={host.events} round={round} hidden={hidden} onHide={(id) => setHidden((h) => new Set(h).add(id))} />}
