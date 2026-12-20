@@ -4,7 +4,8 @@ import { supabase } from "../../lib/supabase";
 /**
  * 課堂互動房間（搶答器「學生用自己的平板」、討論雲）。學生平板不用登入：
  * 只透過 room_peek（看房間狀態）與 room_submit（送出）兩個資料庫函式，看不到任何姓名或班級資料。
- * 老師 iPad 每 0.8 秒讀一次新事件；學生平板每 0.7 秒看一次房間狀態。時間一律用伺服器時間。
+ * 省流量：正在搶答／收集答案時，老師 iPad 每 0.8 秒、學生平板每 0.7 秒讀一次；其他時候放慢到 3 秒；
+ * 畫面關掉或切到別的分頁時暫停。時間一律用伺服器時間。
  */
 export type RoomKind = "buzz" | "cloud";
 export type RoomEvent = { id: number; device: string; seat: number | null; kind: "hello" | "press" | "vote" | "answer" | "idea"; round: number; body: string; at: number };
@@ -25,7 +26,7 @@ export function deviceId(): string {
 }
 
 /** 老師端：沿用這個班級目前開著的房間（換 iPad 也接得上），沒有就在需要時開新的 */
-export function useRoomHost<S extends object>(classId: string, kind: RoomKind, enabled: boolean) {
+export function useRoomHost<S extends object>(classId: string, kind: RoomKind, enabled: boolean, fast = true) {
   const [room, setRoom] = useState<{ id: string; code: string; state: S; expires: string } | null>(null);
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [status, setStatus] = useState<"idle" | "loading" | "online" | "error">("idle");
@@ -54,7 +55,7 @@ export function useRoomHost<S extends object>(classId: string, kind: RoomKind, e
     if (!enabled || !room) return;
     let alive = true, busy = false;
     const pull = async () => {
-      if (busy) return; busy = true;
+      if (busy || document.hidden) return; busy = true;
       const { data, error } = await supabase.from("room_events").select("id,device,seat,kind,round,body,created_at")
         .eq("room_id", room.id).gt("id", lastId.current).order("id").limit(1000);
       busy = false;
@@ -68,9 +69,9 @@ export function useRoomHost<S extends object>(classId: string, kind: RoomKind, e
       }
     };
     void pull();
-    const id = window.setInterval(pull, 800);
+    const id = window.setInterval(pull, fast ? 800 : 3000);
     return () => { alive = false; window.clearInterval(id); };
-  }, [enabled, room]);
+  }, [enabled, room, fast]);
 
   const open = useCallback(async (state: S) => {
     if (opening.current) return opening.current;
@@ -109,16 +110,19 @@ export function useRoomHost<S extends object>(classId: string, kind: RoomKind, e
 export type PeekState<S> = { kind: RoomKind; version: number; state: S } | null;
 
 /** 學生端：每 0.7 秒看一次房間狀態（版本沒變不重傳） */
-export function useRoomGuest<S>(code: string) {
+export function useRoomGuest<S>(code: string, isFast: (state: S) => boolean = () => true) {
   const [room, setRoom] = useState<PeekState<S> | undefined>(undefined); // undefined＝還在讀；null＝房間不存在或已關閉
   const [offline, setOffline] = useState(false);
   const offset = useRef(0);
   const version = useRef(0);
+  const fastFn = useRef(isFast);
+  fastFn.current = isFast;
+  const fast = !!room && fastFn.current(room.state);
   useEffect(() => {
     if (!validCode(code)) { setRoom(null); return; }
     let alive = true, busy = false, fails = 0;
     const peek = async () => {
-      if (busy) return; busy = true;
+      if (busy || document.hidden) return; busy = true;
       const { data, error } = await supabase.rpc("room_peek", { p_code: code, p_since: version.current });
       busy = false;
       if (!alive) return;
@@ -130,9 +134,11 @@ export function useRoomGuest<S>(code: string) {
       if (d.state !== null && d.state !== undefined) { version.current = d.version; setRoom({ kind: d.kind, version: d.version, state: d.state }); }
     };
     void peek();
-    const id = window.setInterval(peek, 700);
-    return () => { alive = false; window.clearInterval(id); };
-  }, [code]);
+    const id = window.setInterval(peek, fast ? 700 : 3000);
+    const wake = () => { if (!document.hidden) void peek(); };
+    document.addEventListener("visibilitychange", wake);
+    return () => { alive = false; window.clearInterval(id); document.removeEventListener("visibilitychange", wake); };
+  }, [code, fast]);
   const submit = useCallback(async (p: { device: string; seat: number | null; kind: RoomEvent["kind"]; round: number; body?: string }) => {
     const { data, error } = await supabase.rpc("room_submit", { p_code: code, p_device: p.device, p_seat: p.seat, p_kind: p.kind, p_round: p.round, p_body: p.body ?? "" });
     if (error) return { ok: false, reason: "offline" } as const;
@@ -141,21 +147,21 @@ export function useRoomGuest<S>(code: string) {
   return { room, offline, submit, serverNow: () => Date.now() + offset.current };
 }
 
-/** 學生平板的報到（每 10 秒），老師才知道誰在線上 */
+/** 學生平板的報到（每 30 秒），老師才知道誰在線上 */
 export function useHello(submit: ReturnType<typeof useRoomGuest>["submit"], device: string, seat: number | null, on: boolean) {
   useEffect(() => {
     if (!on) return;
     void submit({ device, seat, kind: "hello", round: 0 });
-    const id = window.setInterval(() => void submit({ device, seat, kind: "hello", round: 0 }), 10_000);
+    const id = window.setInterval(() => { if (!document.hidden) void submit({ device, seat, kind: "hello", round: 0 }); }, 30_000);
     return () => window.clearInterval(id);
   }, [submit, device, seat, on]);
 }
 
-/** 老師端：最近 30 秒有報到的平板（同一台以最後一次為準） */
+/** 老師端：最近 75 秒有報到或有送出的平板（同一台以最後一次為準） */
 export function onlineSeats(events: RoomEvent[], now: number): { seats: number[]; dup: number[]; count: number } {
   const last = new Map<string, { seat: number | null; at: number }>();
   for (const e of events) if (e.kind === "hello" || e.seat !== null) last.set(e.device, { seat: e.seat, at: e.at });
-  const live = [...last.values()].filter((v) => now - v.at < 30_000);
+  const live = [...last.values()].filter((v) => now - v.at < 75_000);
   const seats = live.map((v) => v.seat).filter((n): n is number => n !== null);
   return { seats: [...new Set(seats)].sort((a, b) => a - b), dup: [...new Set(seats.filter((n, i) => seats.indexOf(n) !== i))], count: live.length };
 }

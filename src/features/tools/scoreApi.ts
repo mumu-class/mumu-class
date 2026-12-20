@@ -4,14 +4,14 @@ import type { ScoreLog } from "./logic/tools";
 
 /**
  * 課堂計分器的紀錄（存在資料庫，換裝置也看得到）。只讀「目前這一輪」的有效紀錄（還沒重置、沒有復原）。
- * 每 4 秒重讀一次，另一台裝置加的分也會出現。
+ * 畫面開著時每 6 秒重讀一次（另一台裝置加的分也會出現），切到別的分頁時暫停。
  */
 const key = (classId: string) => ["scores", classId];
 
 export function useScores(classId: string) {
   return useQuery({
     queryKey: key(classId),
-    refetchInterval: 4000,
+    refetchInterval: 6000,
     queryFn: async (): Promise<ScoreLog[]> => {
       const { data, error } = await supabase.from("score_events").select("id,student_id,delta,created_at")
         .eq("class_id", classId).is("cleared_at", null).is("undone_at", null).order("created_at").limit(5000);

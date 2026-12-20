@@ -22,7 +22,8 @@ const hash = (s: string) => { let h = 0; for (const ch of s) h = (h * 31 + ch.ch
 export function DiscussionCloud() {
   const { cls } = useClassData();
   const data = useToolsClass();
-  const host = useRoomHost<CloudRoomState>(cls.id, "cloud", true);
+  const [fast, setFast] = useState(false);
+  const host = useRoomHost<CloudRoomState>(cls.id, "cloud", true, fast);
   const present = data.pool.filter((s) => !data.todayLeave.has(s.id));
   const seats = present.map((s) => s.student_no);
   const nameOf = new Map(data.pool.map((s) => [s.student_no, s.name_zh]));
@@ -47,6 +48,7 @@ export function DiscussionCloud() {
 
   const round = st?.round ?? 0;
   const collecting = !!st?.open;
+  useEffect(() => setFast(collecting), [collecting]);
   const cleanOptions = options.map((o) => o.trim()).filter(Boolean);
   const canStart = !!host.room && (mode !== "vote" || cleanOptions.length >= 2);
   const startCollect = async () => {

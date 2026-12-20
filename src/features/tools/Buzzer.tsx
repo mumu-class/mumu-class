@@ -35,7 +35,7 @@ export function Buzzer() {
   const timer = useRef<number | undefined>(undefined);
   const live = useRef({ phase, order: localOrder, fouls: localFouls });
   live.current = { phase, order: localOrder, fouls: localFouls };
-  const host = useRoomHost<BuzzRoomState>(cls.id, "buzz", mode === "devices");
+  const host = useRoomHost<BuzzRoomState>(cls.id, "buzz", mode === "devices", phase !== "idle");
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => { if (mode !== "devices") return; const id = window.setInterval(() => setClock((c) => c + 1), 2000); return () => window.clearInterval(id); }, [mode]);
 
