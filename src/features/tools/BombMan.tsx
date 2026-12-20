@@ -12,7 +12,7 @@ const PATTERN_TIP: Record<BombPattern, string> = {
 
 /**
  * 炸彈超人：一格隨機抽座號，一格抽圖形（直排、橫排、九宮格、小十字、大十字，可自選或隨機）。
- * 以抽到的座號為中心，座位表上亮起的人要起立，最慢起立的答題。座位用目前使用中的座位表。
+ * 以抽到的座號為中心，座位表上亮起的人要起立，最慢起立的答題。座位用目前使用中的座位表。「重置」清掉抽到的座號和圖形。
  */
 export function BombMan() {
   const data = useToolsClass();
@@ -68,7 +68,9 @@ export function BombMan() {
         {(["random", ...BOMB_PATTERNS] as const).map((p) => (
           <button key={p} type="button" className={`${fixed === p ? "chip-on" : "chip"} px-4! py-2! text-lg`} onClick={() => { setFixed(p); if (p !== "random") setPattern(p); }}>{p === "random" ? "隨機抽" : p}</button>
         ))}
-        <button type="button" className="btn-primary ml-auto px-8! py-3! text-2xl" disabled={!pool.length} onClick={() => roll(true, true)}>💣 一起抽</button>
+        <button type="button" className="btn ml-auto px-5! py-3! text-xl" disabled={!student && !pattern}
+          onClick={() => { if (busy.current) return; setStudent(null); setPattern(null); }}>重置</button>
+        <button type="button" className="btn-primary px-8! py-3! text-2xl" disabled={!pool.length} onClick={() => roll(true, true)}>💣 一起抽</button>
       </div>
 
       <div className="mt-4 flex-1">

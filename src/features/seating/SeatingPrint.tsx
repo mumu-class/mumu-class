@@ -104,6 +104,11 @@ function GroupCards({ seats, rows, cols, byId, names, toolbar }: {
   const cellH = (285 - 1) / (cardRows + 1);            // 卡片列＋最後的對照表列，平均分配 A4 高度
   const numPt = Math.min(50, ((cellH - 10) / lines) * (names ? 1.7 : 2.3));
   const label = (id: string) => byId.get(id);
+  // 對照表盡量滿版：依每格的高、寬算字的大小（mm → pt 約 ×2.83）
+  const rowMm = (cellH - 5 - 2) / (most + 1);
+  const colMm = (198 / 2 - 5) / Math.max(1, groups.length);
+  const tdPt = Math.min(rowMm * 2.83 * (names ? 0.5 : 0.82), colMm * 2.83 / 1.35);
+  const thPt = Math.min(rowMm * 2.83 * 0.42, colMm * 2.83 / 3.4);
   const table = (
     <table className="g-table">
       <thead><tr>{groups.map((g) => <th key={g.group}>{g.name}</th>)}</tr></thead>
@@ -127,11 +132,11 @@ function GroupCards({ seats, rows, cols, byId, names, toolbar }: {
         .g-num { text-align: center; font-weight: 900; font-size: ${numPt}pt; line-height: 1; font-variant-numeric: tabular-nums; }
         .g-name { display: block; font-size: ${Math.max(9, numPt * 0.24)}pt; font-weight: 700; margin-top: 1mm; line-height: 1.1; }
         .g-label { text-align: center; font-weight: 900; font-size: ${Math.max(14, numPt * 0.34)}pt; align-self: end; padding-bottom: 2mm; }
-        .g-table { flex: 1; border-collapse: collapse; table-layout: fixed; align-self: stretch; }
-        .g-table th, .g-table td { border: 1px solid #000; text-align: center; padding: 0 .5mm; }
-        .g-table th { font-size: 7.5pt; font-weight: 900; }
-        .g-table td { font-size: ${names ? 8 : 11}pt; }
-        .g-tname { display: block; font-size: 6.5pt; line-height: 1.1; }
+        .g-table { flex: 1; height: 100%; border-collapse: collapse; table-layout: fixed; align-self: stretch; }
+        .g-table th, .g-table td { border: 1.2px solid #000; text-align: center; padding: 0; line-height: 1; }
+        .g-table th { font-size: ${thPt}pt; font-weight: 900; height: ${rowMm}mm; }
+        .g-table td { font-size: ${tdPt}pt; font-weight: 900; height: ${rowMm}mm; font-variant-numeric: tabular-nums; }
+        .g-tname { display: block; font-size: ${Math.max(6, Math.min(rowMm * 2.83 * 0.26, colMm * 2.83 / 3.3))}pt; font-weight: 700; line-height: 1.1; margin-top: .4mm; }
         @media screen { .print-root { padding: 16px; background: var(--color-paper); min-height: 100vh; } .g-sheet { padding: 6mm; box-shadow: 0 2px 12px rgba(0,0,0,.1); } }
         @media print { .no-print { display: none !important; } html, body { background: #fff !important; } }
       `}</style>

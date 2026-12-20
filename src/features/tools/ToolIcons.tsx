@@ -77,12 +77,19 @@ export const BuzzerIcon = (p: P) => (
   </Icon>
 );
 
+/** MUMU 撲滿：一隻小豬撲滿，背上投進一枚金幣 */
 export const ScoreIcon = (p: P) => (
   <Icon {...p}>
-    <rect x={3} y={5} width={18} height={14} rx={3.4} fill={C.sageSoft} />
-    <path d="M12 7.6 L13.3 10.4 L16.3 10.7 L14 12.7 L14.7 15.6 L12 14.1 L9.3 15.6 L10 12.7 L7.7 10.7 L10.7 10.4 Z" fill={C.gold} strokeWidth={1.2} />
-    <path d="M6 3 V6 M18 3 V6" strokeWidth={1.6} />
-    <circle cx={6.2} cy={16.4} r={0.9} fill={C.rose} stroke="none" /><circle cx={17.8} cy={16.4} r={0.9} fill={C.rose} stroke="none" />
+    <circle cx={12.6} cy={3.6} r={2.2} fill={C.gold} strokeWidth={1.2} />
+    <path d="M7.4 9.6 L6.6 6.4 L9.6 8" fill={C.rose} strokeWidth={1.3} />
+    <ellipse cx={11.8} cy={13.4} rx={8.2} ry={6.2} fill={C.roseSoft} />
+    <path d="M11 7.8 H14.4" strokeWidth={1.6} />
+    <rect x={18.4} y={11.4} width={3.4} height={4} rx={1.6} fill={C.rose} strokeWidth={1.3} />
+    <path d="M19.7 12.8 V14 M20.6 12.8 V14" strokeWidth={0.9} />
+    <path d="M7.4 18.6 V21 M15.8 18.6 V21" strokeWidth={1.8} />
+    <path d="M3.8 12.6 Q2.2 12.2 2.6 10.6" strokeWidth={1.3} />
+    <circle cx={14.8} cy={11.8} r={0.9} fill={INK} stroke="none" />
+    <circle cx={14.4} cy={14.8} r={0.9} fill={C.rose} stroke="none" />
   </Icon>
 );
 

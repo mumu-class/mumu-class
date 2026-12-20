@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { usePersisted } from "./usePersisted";
 import { useClassData } from "../../lib/classData";
 import { GROUP_LABEL, SCORE_STEPS, groupTotals, pad2, scoreTotals, topStudents } from "./logic/tools";
 import { useScoreMutations, useScores } from "./scoreApi";
@@ -9,7 +10,8 @@ import { ScoreIcon } from "./ToolIcons";
 import { useToolsClass } from "./useToolsClass";
 
 /**
- * 課堂計分器（2026-12-20 老師需求）：上課時記下每位學生被加（扣）了多少 MUMU 幣，下課一次發給學生。
+ * MUMU 撲滿（原「課堂計分器」，2026-12-20 老師需求）：上課時記下每位學生被加（扣）了多少 MUMU 幣，下課一次發給學生。
+ * 笑臉加碼：點亮幾個笑臉，每次加分就自動多加幾分（例如亮 1 個、按 +1 → 實際 +2）；扣分不加碼。
  * 目前不連動 MUMU 銀行。紀錄存在資料庫（換裝置也看得到），發完後手動按「重置」；重置與復原只做標記，不刪除紀錄。
  */
 export function Scoreboard() {
@@ -24,13 +26,15 @@ export function Scoreboard() {
   const [view, setView] = useState<"seat" | "number">("seat");
   const [panel, setPanel] = useState<"none" | "summary" | "reset">("none");
   const [flash, setFlash] = useState<{ id: string; delta: number; n: number } | null>(null);
+  const [smiles, setSmiles] = usePersisted<number>("mumu.tools.score.smiles", 0, "local");
+  const bonus = sign === "plus" ? smiles : 0;
   const totals = useMemo(() => scoreTotals(log), [log]);
   const layout = data.layout;
   const useSeat = view === "seat" && !!layout && data.seatOf.size > 0;
 
   const add = (studentId: string) => {
     unlock();
-    const delta = sign === "plus" ? step : -step;
+    const delta = sign === "plus" ? step + smiles : -step;
     m.add.mutate({ studentId, delta }, { onError: () => toast("沒有存到，請再按一次") });
     setFlash({ id: studentId, delta, n: Date.now() });
     if (delta > 0) (step >= 50 ? chime : () => tick(true))(); else buzz();
@@ -61,7 +65,7 @@ export function Scoreboard() {
   const at = new Map(data.seats.map((s) => [`${s.row},${s.col}`, s.student_id]));
 
   return (
-    <ToolFrame title="課堂計分器" icon={<ScoreIcon size={34} />}>
+    <ToolFrame title="MUMU 撲滿" icon={<ScoreIcon size={34} />}>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented label="加或扣" value={sign} onChange={setSign} options={[{ value: "plus", label: "＋ 加分" }, { value: "minus", label: "－ 扣分" }]} />
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="每次加扣多少">
@@ -72,6 +76,7 @@ export function Scoreboard() {
             </button>
           ))}
         </div>
+        <Smiles n={smiles} onChange={setSmiles} />
         <div className="ml-auto flex flex-wrap gap-2">
           <button type="button" className="btn px-4! py-2! text-lg" disabled={!log.length} onClick={undo}>復原上一步</button>
           <button type="button" className="btn-primary px-5! py-2! text-lg" onClick={() => setPanel(panel === "summary" ? "none" : "summary")}>小計</button>
@@ -80,7 +85,7 @@ export function Scoreboard() {
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-3 text-base font-bold text-muted">
         {layout && <Segmented label="排列" value={view} onChange={setView} options={[{ value: "seat", label: "依座位表" }, { value: "number", label: "依座號" }]} />}
-        <span>點學生就{sign === "plus" ? "加" : "扣"} {step}。這節課共 {sum > 0 ? `+${sum}` : sum}</span>
+        <span>點學生就{sign === "plus" ? "加" : "扣"} {bonus ? `${step}＋笑臉 ${bonus}＝${step + bonus}` : step}。這節課共 {sum > 0 ? `+${sum}` : sum}</span>
         {last && lastStudent && <span>上一步：{pad2(lastStudent.student_no)} {lastStudent.name_zh} {last.delta > 0 ? `+${last.delta}` : last.delta}</span>}
       </div>
 
@@ -138,6 +143,29 @@ function Summary({ pool, totals, onClose }: { pool: ReturnType<typeof useToolsCl
           <ul className="grid grid-cols-2 gap-1 text-lg font-bold">{give.map((s) => { const t = totals.get(s.id)!; return <li key={s.id} className="flex justify-between rounded-lg bg-paper px-2 py-1"><span>{pad2(s.student_no)} {s.name_zh}</span><span className={`tabular-nums ${t > 0 ? "text-sage" : "text-late-ink"}`}>{t > 0 ? `+${t}` : t}</span></li>; })}</ul>
         )}
       </div>
+    </div>
+  );
+}
+
+/** 笑臉加碼：5 個暗色笑臉，點第幾個就亮到第幾個；再點最後一個亮的就熄掉它 */
+function Smiles({ n, onChange }: { n: number; onChange: (n: number) => void }) {
+  return (
+    <div className="flex items-center gap-1 rounded-xl bg-gold-soft/60 px-2 py-1" role="group" aria-label={`笑臉加碼：亮 ${n} 個，每次加分多 ${n} 分`}>
+      {[1, 2, 3, 4, 5].map((i) => {
+        const lit = i <= n;
+        return (
+          <button key={i} type="button" aria-pressed={lit} aria-label={`笑臉 ${i}`} onClick={() => onChange(i === n ? i - 1 : i)}
+            className={`touch-manipulation rounded-full transition active:scale-90 ${lit ? "tool-pop" : "opacity-45 grayscale"}`}>
+            <svg viewBox="0 0 40 40" width={40} height={40} aria-hidden="true">
+              <circle cx={20} cy={20} r={17} fill={lit ? "#f6c94c" : "#bdb6a6"} stroke="#3e4a3d" strokeWidth={2.5} />
+              <circle cx={14} cy={16} r={2.4} fill="#3e4a3d" /><circle cx={26} cy={16} r={2.4} fill="#3e4a3d" />
+              <path d="M12.5 23 Q20 31 27.5 23" fill="none" stroke="#3e4a3d" strokeWidth={2.6} strokeLinecap="round" />
+              {lit && <><circle cx={10.5} cy={23} r={2.2} fill="#e6aea4" /><circle cx={29.5} cy={23} r={2.2} fill="#e6aea4" /></>}
+            </svg>
+          </button>
+        );
+      })}
+      {n > 0 && <span className="ml-1 text-lg font-black text-gold-ink tabular-nums">+{n}</span>}
     </div>
   );
 }
