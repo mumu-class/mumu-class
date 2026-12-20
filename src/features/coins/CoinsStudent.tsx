@@ -14,7 +14,7 @@ export function CoinsStudent() {
   if (q.isLoading || !q.data) return <Loading />;
 
   const student = students.find((s) => s.id === id) ?? students[0];
-  if (!student) return <><PageTitle>MUMU 幣</PageTitle><CoinsTabs /><div className="card p-6 text-center text-muted">尚未建立學生名單</div></>;
+  if (!student) return <><PageTitle>MUMU 銀行</PageTitle><CoinsTabs /><div className="card p-6 text-center text-muted">尚未建立學生名單</div></>;
   const txs = q.data.filter((t) => t.student_id === student.id && !t.voided_at);
   const bal = balances(q.data).get(student.id) ?? 0;
   const plus = txs.filter((t) => t.delta > 0).reduce((s, t) => s + t.delta, 0);
@@ -22,7 +22,7 @@ export function CoinsStudent() {
 
   return (
     <>
-      <PageTitle>MUMU 幣</PageTitle>
+      <PageTitle>MUMU 銀行</PageTitle>
       <CoinsTabs />
       <div className="card p-4">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">

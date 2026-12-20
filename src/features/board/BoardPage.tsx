@@ -4,7 +4,7 @@ import {useClassData} from '../../lib/classData';
 import {useRetentionList} from './retention';
 import {RetentionPicker} from './RetentionPicker';
 import './board.css';
-import {Sun,Bell,Coffee,Brush,Cookie,ClipboardList,Plus,Check,Cloud,CloudOff,Monitor,Expand,Pencil,Timer,Play,Pause,RotateCcw,X,ChevronUp,ChevronDown,Trash2,Copy,BookOpen,ExternalLink,Settings2,Volume2,VolumeX,ArrowLeft,Eye,EyeOff} from 'lucide-react';
+import {Sun,Users,Bell,Coffee,Brush,Cookie,ClipboardList,Plus,Check,Cloud,CloudOff,Monitor,Expand,Pencil,Timer,Play,Pause,RotateCcw,X,ChevronUp,ChevronDown,Trash2,Copy,BookOpen,ExternalLink,Settings2,Volume2,VolumeX,ArrowLeft,Eye,EyeOff} from 'lucide-react';
 import BoardScreen from './BoardScreen';
 import ExamEditor from './ExamEditor';
 import {useBoard} from './api';
@@ -75,7 +75,7 @@ function Workspace({readonly}:{readonly:boolean}){
   const isExam=board.kind==='exam';
   const primary=CORE_MODES.map(mode=>state.boards.find(b=>b.kind===mode)).filter((b):b is Board=>!!b);
   const extras=state.boards.filter(b=>!primary.some(p=>p.id===b.id));
-  const icons={morning:Sun,break:BookOpen,prep:Bell,noon:Coffee,cleaning:Brush,snack:Cookie,exam:ClipboardList,custom:BookOpen};
+  const icons={morning:Sun,homeroom:Users,break:BookOpen,prep:Bell,noon:Coffee,cleaning:Brush,snack:Cookie,exam:ClipboardList,custom:BookOpen};
   const timingError=scheduleError(board.schedule,true);
   const statusIcon=error?<CloudOff/>:status==='已同步'?<Check/>:<Cloud/>;
   const openSeparate=()=>{window.open('/board/screen','mumu-projection');};

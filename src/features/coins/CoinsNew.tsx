@@ -39,7 +39,7 @@ export function CoinsNew() {
 
   return (
     <>
-      <PageTitle>MUMU 幣</PageTitle>
+      <PageTitle>MUMU 銀行</PageTitle>
       <CoinsTabs />
       <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
         <div className="card p-4">

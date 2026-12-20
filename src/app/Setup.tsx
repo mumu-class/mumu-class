@@ -60,7 +60,7 @@ export function Setup() {
           <label className="label" htmlFor="roster">學生名單（每行一位：座號 中文名 英文名）</label>
           <textarea id="roster" className="input min-h-60 font-mono text-sm" placeholder={"1 王小明 Ming\n2 李小華 Hua"} value={roster} onChange={(e) => setRoster(e.target.value)} />
           <p className="mt-1 text-sm text-muted">
-            已辨識 {parsed.rows.length} 位
+            已辨識 {parsed.rows.length} 位{parsed.rows.length > 0 && `（會存成 ${parsed.rows.slice(0, 3).map((r) => r.name_zh).join("、")}…，中間字自動改成 o）`}
             {parsed.errors.length > 0 && <span className="text-rose-ink">；第 {parsed.errors.join("、")} 行無法辨識</span>}
           </p>
         </div>

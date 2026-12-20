@@ -1,9 +1,9 @@
 // 班級看板的資料結構與純時間運算（移植自看板 V2 lib/board.ts，邏輯不變）。時間一律以臺灣時間（Asia/Taipei）判定。
 export type Task = { id: string; text: string; emphasis: string };
 export type ScheduleItem = { id: string; start: string; end: string; text: string };
-export const CORE_MODES = ['morning','break','prep','noon','cleaning','snack','exam'] as const;
+export const CORE_MODES = ['morning','homeroom','break','prep','noon','cleaning','snack','exam'] as const;
 export type BoardKind = typeof CORE_MODES[number] | 'custom';
-export const MODE_NAMES: Record<BoardKind,string> = {morning:'早修',break:'課間',prep:'預備鐘',noon:'午間',cleaning:'打掃',snack:'點心',exam:'期考',custom:'自訂'};
+export const MODE_NAMES: Record<BoardKind,string> = {morning:'早修',homeroom:'現主時',break:'課間',prep:'預備鐘',noon:'午間',cleaning:'打掃',snack:'點心',exam:'期考',custom:'自訂'};
 export type ExamSubject = ScheduleItem & { expected: number; actual: number | null };
 /** 期考：第一天沿用 date／subjects（舊資料不用轉換），第二天起放在 moreDays；看板依今天日期自動顯示當天考程 */
 export type ExamDay = { id: string; date: string; subjects: ExamSubject[] };
@@ -30,6 +30,7 @@ export function defaultExam(expected = 30): ExamConfig {
 export function initialState(expected = 30): BoardState {
  return withFeatureDefaults({schemaVersion:2,activeId:'morning',boards:[
   {id:'morning',kind:'morning',name:'早修',title:'早修提醒',subtitle:'依照順序完成',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('m1','收好今日書包','完成後打卡'),task('m2','交作業、聯絡簿','完成後打卡'),task('m3','拿出國乙本、iPad'),task('m4','訂正國課練','完成後打卡'),task('m5','訂正國卷、社卷','交給老師'),task('m6','閱讀共讀書')],note:'準備好了，就開始閱讀。'},
+  HOMEROOM_DEFAULT(),
   {id:'break',kind:'break',name:'課間',title:'課間提醒',subtitle:'下一堂課前',theme:'blue',scheduleOn:false,schedule:[],tasks:[task('b1','準備下一堂課的用品'),task('b2','喝水、上廁所'),task('b3','留班同學先完成任務')],note:'完成任務後，再安心下課。'},
   {id:'prep',kind:'prep',name:'預備鐘',title:'預備鐘提醒',subtitle:'上課前準備',theme:'sage',scheduleOn:false,schedule:[],tasks:[task('p1','回到座位坐好'),task('p2','拿出下一堂課的課本與用品'),task('p3','安靜等待老師上課')],note:'鐘聲響起，準備好開始上課。'},
   {id:'noon',kind:'noon',name:'午間',title:'午間時光',subtitle:'個人任務',theme:'sage',scheduleOn:true,tasks:[task('n1','完成今天的個人任務'),task('n2','整理桌面與座位'),task('n3','準備下午的課本'),task('n4','完成後，安靜閱讀')],note:'留意亮起的行程。',schedule:[{id:'s1',start:'12:00',end:'12:30',text:'午餐時間'},{id:'s2',start:'12:30',end:'12:40',text:'整理與潔牙'},{id:'s3',start:'12:40',end:'13:00',text:'個人任務'},{id:'s4',start:'13:00',end:'13:30',text:'安靜午休'}]},
@@ -41,11 +42,13 @@ export function initialState(expected = 30): BoardState {
 // Upgrade in memory. Existing texts, custom boards, and the old dismissal board are preserved.
 /** 新增欄位的預設值：早修、打掃、點心顯示倒數計時框；午間自動倒數到 12:50。只補沒有設定過的看板，老師關掉的不會被打開 */
 const FEATURE_DEFAULTS:Partial<Record<BoardKind,Pick<Board,'timerBox'|'autoCountdown'>>>={
- morning:{timerBox:true},prep:{timerBox:true},cleaning:{timerBox:true},snack:{timerBox:true},
+ morning:{timerBox:true},homeroom:{timerBox:true},prep:{timerBox:true},cleaning:{timerBox:true},snack:{timerBox:true},
  noon:{autoCountdown:{on:true,target:'12:50',from:'',label:'完成任務'}},
 };
 function withFeatureDefaults(s:BoardState):BoardState{
  // 新增的核心看板（例如預備鐘）：舊資料沒有就插在課間後面，內容用預設值；已經有的不會動
+ // 現主時（2026-12-20 老師需求，比照早修）：舊資料沒有就插在早修後面，任務、提醒語、顏色複製目前的早修，之後各自編輯
+ if(!s.boards.some(b=>b.kind==='homeroom')){const m=s.boards.find(b=>b.kind==='morning');const at=s.boards.findIndex(b=>b.kind==='morning');s.boards.splice(at>=0?at+1:0,0,HOMEROOM_DEFAULT(m));}
  if(!s.boards.some(b=>b.kind==='prep')){const d=PREP_DEFAULT();const at=s.boards.findIndex(b=>b.kind==='break');s.boards.splice(at>=0?at+1:s.boards.length,0,d);}
  for(const b of s.boards){const d=FEATURE_DEFAULTS[b.kind];if(!d)continue;
   if(b.timerBox===undefined&&d.timerBox!==undefined)b.timerBox=d.timerBox;
@@ -191,3 +194,9 @@ export function addExamDay(exam:ExamConfig):void{
 
 /** 預備鐘看板的預設內容（給舊資料補上用；和 initialState 的一致） */
 function PREP_DEFAULT():Board{return {id:'prep',kind:'prep',name:'預備鐘',title:'預備鐘提醒',subtitle:'上課前準備',theme:'sage',scheduleOn:false,schedule:[],tasks:[task('p1','回到座位坐好'),task('p2','拿出下一堂課的課本與用品'),task('p3','安靜等待老師上課')],note:'鐘聲響起，準備好開始上課。'};}
+
+/** 現主時看板：比照早修。有早修就複製它的任務、提醒語與顏色（任務 id 另取，兩個看板互不影響） */
+function HOMEROOM_DEFAULT(from?:Board):Board{
+ const tasks=from&&from.tasks.length?from.tasks.map((t,i)=>({...t,id:`h${i+1}`})):[task('h1','收好今日書包','完成後打卡'),task('h2','交作業、聯絡簿','完成後打卡'),task('h3','拿出今天要用的課本')];
+ return {id:'homeroom',kind:'homeroom',name:'現主時',title:'現主時提醒',subtitle:from?.subtitle||'依照順序完成',theme:from?.theme??'blue',scheduleOn:false,schedule:[],tasks,note:from?.note||'準備好了，就開始。'};
+}

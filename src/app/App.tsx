@@ -23,6 +23,9 @@ import { HomeworkMissing } from "../features/homework/HomeworkMissing";
 import { HomeworkToday } from "../features/homework/HomeworkToday";
 import { PlannerPage } from "../features/planner/PlannerPage";
 import { SettingsPage } from "../features/roster/SettingsPage";
+import { ToolsHome } from "../features/tools/ToolsHome";
+import { ToolPage } from "../features/tools/ToolPage";
+import { JoinPage } from "../features/tools/JoinPage";
 import { SeatingPage } from "../features/seating/SeatingPage";
 import { SeatingPrint } from "../features/seating/SeatingPrint";
 import { SeatingShow } from "../features/seating/SeatingShow";
@@ -49,6 +52,10 @@ export function App() {
         <div className="card p-5">尚未設定 Supabase 連線（VITE_SUPABASE_URL、VITE_SUPABASE_ANON_KEY）。請參考 README。</div>
       </div>
     );
+  }
+  // 學生平板的加入頁（搶答器、討論雲）：不用登入，只能呼叫 room_peek／room_submit
+  if (location.pathname.startsWith("/join/")) {
+    return <Routes><Route path="/join/:code" element={<JoinPage />} /></Routes>;
   }
   if (loading) return <Loading />;
   if (!session) {
@@ -102,6 +109,8 @@ export function App() {
               <Route path="/coins/student" element={<CoinsStudent />} />
               <Route path="/seating" element={<SeatingPage />} />
               <Route path="/planner" element={<PlannerPage />} />
+              <Route path="/tools" element={<ToolsHome />} />
+              <Route path="/tools/:tool" element={<ToolPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<Navigate to="/homework" replace />} />
             </Route>

@@ -37,7 +37,7 @@ export function CoinsHistory() {
 
   return (
     <>
-      <PageTitle right={<button className="btn" onClick={exportCsv}>匯出 CSV</button>}>MUMU 幣</PageTitle>
+      <PageTitle right={<button className="btn" onClick={exportCsv}>匯出 CSV</button>}>MUMU 銀行</PageTitle>
       <CoinsTabs />
       <div className="card p-4">
         <div className="mb-3 grid gap-2 sm:grid-cols-[1.2fr_1fr_1fr_auto]">

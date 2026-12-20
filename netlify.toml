@@ -1,6 +1,9 @@
 [build]
   command = "npm run build"
   publish = "dist"
+  # 省點數（免費方案每次正式上線扣 15 點）：只有網站本身的檔案有變動才重新上線；
+  # 只改資料庫 migration、測試、備份腳本、GitHub 設定時不部署。結束碼 0＝略過這次部署。
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- src public index.html package.json package-lock.json vite.config.ts tsconfig.json netlify.toml"
 
 [[redirects]]
   from = "/*"

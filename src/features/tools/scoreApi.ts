@@ -1,0 +1,53 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "../../lib/supabase";
+import type { ScoreLog } from "./logic/tools";
+
+/**
+ * 課堂計分器的紀錄（存在資料庫，換裝置也看得到）。只讀「目前這一輪」的有效紀錄（還沒重置、沒有復原）。
+ * 畫面開著時每 6 秒重讀一次（另一台裝置加的分也會出現），切到別的分頁時暫停。
+ */
+const key = (classId: string) => ["scores", classId];
+
+export function useScores(classId: string) {
+  return useQuery({
+    queryKey: key(classId),
+    refetchInterval: 6000,
+    queryFn: async (): Promise<ScoreLog[]> => {
+      const { data, error } = await supabase.from("score_events").select("id,student_id,delta,created_at")
+        .eq("class_id", classId).is("cleared_at", null).is("undone_at", null).order("created_at").limit(5000);
+      if (error) throw error;
+      return (data ?? []).map((r) => ({ id: r.id as string, studentId: r.student_id as string, delta: r.delta as number, at: Date.parse(r.created_at as string) }));
+    },
+  });
+}
+
+export function useScoreMutations(classId: string) {
+  const qc = useQueryClient();
+  const k = key(classId);
+  const refresh = () => qc.invalidateQueries({ queryKey: k });
+  const add = useMutation({
+    mutationFn: async (v: { studentId: string; delta: number }) => {
+      const { error } = await supabase.rpc("score_add", { p_class_id: classId, p_student_id: v.studentId, p_delta: v.delta });
+      if (error) throw error;
+    },
+    // 先顯示在畫面上，存好後再以資料庫為準
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: k });
+      const prev = qc.getQueryData<ScoreLog[]>(k);
+      qc.setQueryData<ScoreLog[]>(k, (l) => [...(l ?? []), { id: `tmp-${Date.now()}-${Math.random()}`, studentId: v.studentId, delta: v.delta, at: Date.now() }]);
+      return { prev };
+    },
+    onError: (_e, _v, c) => { if (c?.prev) qc.setQueryData(k, c.prev); },
+    onSettled: refresh,
+  });
+  const undo = useMutation({
+    mutationFn: async () => { const { error } = await supabase.rpc("score_undo", { p_class_id: classId }); if (error) throw error; },
+    onMutate: async () => { await qc.cancelQueries({ queryKey: k }); qc.setQueryData<ScoreLog[]>(k, (l) => (l ?? []).slice(0, -1)); },
+    onSettled: refresh,
+  });
+  const reset = useMutation({
+    mutationFn: async () => { const { error } = await supabase.rpc("score_reset", { p_class_id: classId }); if (error) throw error; },
+    onSettled: refresh,
+  });
+  return { add, undo, reset };
+}
