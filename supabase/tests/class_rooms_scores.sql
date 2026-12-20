@@ -18,6 +18,8 @@ begin
   assert (r->>'code') ~ '^[A-HJ-NP-Z2-9]{6}$', '代碼格式';
   insert into t values ('code', r->>'code'), ('id', r->>'id');
   s := room_set_state((r->>'id')::uuid, '{"seats":[1,2],"phase":"ready","round":1}', 2000);
+  assert (room_open('0c000000-0000-0000-0000-0000000000f1', 'cards', '{"picked":[]}'))->>'code' is not null, '朗讀卡遙控房間';
+  begin perform room_open('0c000000-0000-0000-0000-0000000000f1', 'xxx', '{}'); assert false; exception when invalid_parameter_value then null; end;
   assert (s->>'version')::int = 2 and (s->>'go_at') is not null, '設定狀態並由伺服器決定開始時間';
 end $$;
 

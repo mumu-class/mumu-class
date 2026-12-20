@@ -63,12 +63,12 @@ export function Countdown() {
       <div className="flex flex-wrap items-center gap-3">
         <Segmented label="倒數圖案" value={theme} options={THEMES} onChange={(t) => { setTheme(t); setDone(false); }} />
       </div>
-      <div className="mt-2 grid flex-1 items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="mt-2 grid flex-1 items-center gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className={`mx-auto aspect-square w-full max-w-[min(62vh,560px)] ${urgent && theme === "bomb" ? "tool-shake" : ""}`}>
           {theme === "bomb" ? <BombArt p={p} done={done} /> : theme === "hourglass" ? <HourglassArt p={p} running={running} done={done} /> : <FlowerArt p={p} done={done} />}
         </div>
         <div className="flex flex-col items-center gap-5">
-          <div className={`font-black tabular-nums leading-none ${urgent ? "text-rose-ink" : "text-ink"}`} style={{ fontSize: "clamp(64px, 9.5vw, 180px)" }} aria-live="off">
+          <div className={`font-black tabular-nums leading-none ${urgent ? "text-rose-ink" : "text-ink"}`} style={{ fontSize: "clamp(64px, 11.4cqi, 180px)" }} aria-live="off">
             {done ? (theme === "bomb" ? "BOOM!" : "時間到") : formatClock(remaining)}
           </div>
           <div className="flex flex-wrap justify-center gap-3">

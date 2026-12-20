@@ -84,7 +84,7 @@ export function DiscussionCloud() {
           <>
             <input className="input text-xl" maxLength={80} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="題目（可以不填，直接口頭說明）" />
             {mode === "vote" && (
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2 @xl:grid-cols-2">
                 {options.map((o, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <span className="w-8 text-center text-xl font-black">{String.fromCharCode(65 + i)}</span>

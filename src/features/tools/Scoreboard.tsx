@@ -101,11 +101,11 @@ export function Scoreboard() {
               {rows.flatMap((r) => cols.map((c) => { const id = at.get(`${r},${c}`); return id ? tile(id) : <div key={`${r},${c}`} className="min-h-20 rounded-xl border-2 border-dashed border-line" />; }))}
             </div>
             {data.pool.some((s) => !data.seatOf.has(s.id)) && (
-              <div className="mt-2 grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-8">{data.pool.filter((s) => !data.seatOf.has(s.id)).map((s) => tile(s.id))}</div>
+              <div className="mt-2 grid grid-cols-5 gap-2 @xl:grid-cols-6 @4xl:grid-cols-8">{data.pool.filter((s) => !data.seatOf.has(s.id)).map((s) => tile(s.id))}</div>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-8">{data.pool.map((s) => tile(s.id))}</div>
+          <div className="grid grid-cols-5 gap-2 @xl:grid-cols-6 @4xl:grid-cols-8">{data.pool.map((s) => tile(s.id))}</div>
         )}
       </div>
       <p className="mt-2 text-center text-sm text-muted">{scores.error ? "讀不到紀錄，請確認網路" : "紀錄會自動儲存，換裝置也看得到；不會連動 MUMU 銀行。發完 MUMU 幣後按「重置」。"}</p>
@@ -119,7 +119,7 @@ function Summary({ pool, totals, onClose }: { pool: ReturnType<typeof useToolsCl
   const give = pool.filter((s) => (totals.get(s.id) ?? 0) !== 0);
   const medal = (r: number) => (r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : `第${r}`);
   return (
-    <div className="card mt-3 grid gap-4 p-4 lg:grid-cols-3" role="region" aria-label="小計">
+    <div className="card mt-3 grid gap-4 p-4 @4xl:grid-cols-3" role="region" aria-label="小計">
       <div>
         <h3 className="mb-2 text-xl font-black">這節課表現最好</h3>
         {top.length === 0 ? <p className="text-muted">還沒有人加分</p> : (

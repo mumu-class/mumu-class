@@ -79,7 +79,7 @@ export function VolumeLight() {
   const words = { green: "很好！保持安靜", yellow: "有點大聲囉", red: "太吵了！" };
   return (
     <ToolFrame title="音量紅綠燈" icon={<VolumeLightIcon size={34} />}>
-      <div className="grid flex-1 items-center gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid flex-1 items-center gap-6 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="mx-auto h-full max-h-[70vh] w-full max-w-[300px]">
           <svg viewBox="0 0 120 300" className="h-full w-full" role="img" aria-label={`目前是${light === "red" ? "紅燈" : light === "yellow" ? "黃燈" : "綠燈"}`}>
             <rect x={10} y={6} width={100} height={288} rx={34} fill={C.cream} stroke={INK} strokeWidth={4} />
@@ -100,7 +100,7 @@ export function VolumeLight() {
           </svg>
         </div>
         <div className="flex flex-col items-center gap-5">
-          <div className={`text-center font-black ${light === "red" && on ? "text-rose-ink" : "text-ink"}`} style={{ fontSize: "clamp(36px, 5vw, 76px)" }}>{on ? words[light] : "按開始偵測"}</div>
+          <div className={`text-center font-black ${light === "red" && on ? "text-rose-ink" : "text-ink"}`} style={{ fontSize: "clamp(36px, 6.0cqi, 76px)" }}>{on ? words[light] : "按開始偵測"}</div>
           <div className="w-full max-w-xl">
             <div className="relative h-8 overflow-hidden rounded-full border-2 border-line bg-paper" aria-label={`音量 ${level}`}>
               <div className="h-full transition-[width] duration-100" style={{ width: `${level}%`, background: light === "red" ? "#e0786a" : light === "yellow" ? "#f0c35a" : "#7fb07a" }} />

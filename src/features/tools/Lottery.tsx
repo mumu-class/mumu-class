@@ -62,13 +62,17 @@ export function Lottery() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, data.pool, drawn, drawnGroups, leaveSet, noRepeat]);
 
+  // 還在轉、還沒揭曉的抽籤；按「重新開始」時取消，避免結果在重設後才跳出來
+  const pending = useRef<number[]>([]);
+  useEffect(() => () => pending.current.forEach(clearTimeout), []);
+  const later = (f: () => void, ms: number) => { const id = window.setTimeout(f, ms); pending.current.push(id); };
   const draw = () => {
     if (phase === "rolling" || !items.length) return;
     unlock();
     const idx = Math.floor(Math.random() * items.length);
     const it = items[idx];
     setWinnerIdx(idx); setPhase("rolling"); setResult(null);
-    window.setTimeout(() => {
+    later(() => {
       const r: Result = t === "class" ? { label: it.label, sub: it.sub } : { label: it.label, sub: it.sub, group: Number(it.key.slice(1)) };
       setResult(r); setPhase("result"); setHistory((h) => [r, ...h].slice(0, 30)); fanfare();
       if (t === "class") setDrawn((d) => new Set(d).add(it.key)); else setDrawnGroups((d) => new Set(d).add(Number(it.key.slice(1))));
@@ -80,15 +84,18 @@ export function Lottery() {
     const pool = drawPool(data.pool, noRepeat ? drawn : none, leaveSet, g);
     const s = pickRandom<PoolStudent>(pool);
     if (!s) return;
-    drum(); window.setTimeout(drum, 180); window.setTimeout(drum, 360);
-    window.setTimeout(() => {
+    drum(); later(drum, 180); later(drum, 360);
+    later(() => {
       const r = { label: pad2(s.student_no), sub: `${GROUP_LABEL(g)}・${s.name_zh}` };
       setResult(r); setHistory((h) => [r, ...h].slice(0, 30)); fanfare();
       setDrawn((d) => new Set(d).add(s.id));
     }, 600);
   };
 
-  const resetDrawn = () => { setDrawn(new Set()); setDrawnGroups(new Set()); setHistory([]); setResult(null); setPhase("idle"); };
+  const resetDrawn = () => {
+    pending.current.forEach(clearTimeout); pending.current = [];
+    setDrawn(new Set()); setDrawnGroups(new Set()); setHistory([]); setResult(null); setPhase("idle"); setWinnerIdx(-1);
+  };
   const toggleLeave = (id: string) => setLeave(() => { const n = new Set(leaveSet); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   return (
@@ -135,7 +142,7 @@ export function Lottery() {
         {result && phase === "result" && (
           <div className="absolute inset-0 grid place-items-center bg-paper/70 backdrop-blur-[2px]" role="status" style={view === "gift" ? { animation: "tool-pop .45s .7s both" } : undefined}>
             <div className="card tool-pop flex flex-col items-center gap-2 border-4 border-gold-soft px-12 py-8 shadow-xl">
-              <div className="font-black leading-none tabular-nums text-ink" style={{ fontSize: "clamp(80px, 16vw, 200px)" }}>{result.label}</div>
+              <div className="font-black leading-none tabular-nums text-ink" style={{ fontSize: "clamp(80px, 19.2cqi, 200px)" }}>{result.label}</div>
               <div className="text-4xl font-black text-muted">{result.sub}</div>
               <div className="mt-4 flex flex-wrap justify-center gap-3">
                 {result.group !== undefined && <button type="button" className="btn-primary px-6! py-3! text-xl" onClick={() => drawFromGroup(result.group!)}>從{GROUP_LABEL(result.group)}抽一人</button>}
