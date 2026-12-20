@@ -17,7 +17,7 @@ export function JoinPage() {
   const upper = code.toUpperCase();
   const device = useMemo(deviceId, []);
   // 搶答房間一直讀快一點（大家要同時看到「準備」才公平）；討論雲只有收集答案時讀快，其他時候放慢省流量
-  const guest = useRoomGuest<BuzzRoomState & CloudRoomState>(upper, (st) => "who" in st || st.open === true);
+  const guest = useRoomGuest<BuzzRoomState & CloudRoomState>(upper, (st) => typeof (st as Partial<BuzzRoomState>).who === "string" || (st as Partial<CloudRoomState>).open === true);
   const seatKey = `mumu.room.seat.${upper}`;
   const [seat, setSeat] = useState<number | null>(() => { try { const v = Number(sessionStorage.getItem(seatKey)); return v > 0 ? v : null; } catch { return null; } });
   const room = guest.room;
