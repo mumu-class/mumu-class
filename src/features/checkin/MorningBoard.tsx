@@ -10,6 +10,7 @@ import {
 } from "./logic/morning";
 import { defaultMorningItems } from "./logic/morning";
 import { morningToday, useMorningDay, useMorningDefaults, useMorningMutations, useMorningTransferCatchup } from "./morningApi";
+import { HolidayCard, schoolDayStatus } from "./SchoolDayGate";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const hhmm = (t: string) => t.slice(0, 5);
@@ -39,6 +40,10 @@ export function MorningBoard() {
   if (day.error) return <ErrorBox error={day.error} />;
   if (day.isLoading) return <Loading />;
   if (!day.data) {
+    // 假日（規劃表放假或週末）：和中午打卡台顯示一樣的「假日，免打卡」
+    if (defaults.data && schoolDayStatus(defaults.data.isSchoolDay, date) === "holiday") {
+      return <HolidayCard classId={cls.id} date={date} teacher={teacher} />;
+    }
     return (
       <div className="card p-6 text-center">
         <p className="text-lg font-bold">今天（{date}）還沒有早上打卡台。</p>
