@@ -111,9 +111,10 @@ export function scoreTotals(log: ScoreLog[]): Map<string, number> {
 /** 表現最好的幾位：依加總由高到低，同分並列（名次相同），取前 top 名內的人；只列正分 */
 export function topStudents<T extends { id: string }>(students: T[], totals: Map<string, number>, top = 5): { student: T; total: number; rank: number }[] {
   const rows = students.map((s) => ({ student: s, total: totals.get(s.id) ?? 0 })).filter((r) => r.total > 0).sort((a, b) => b.total - a.total);
-  const out: { student: T; total: number; rank: number }[] = [];
-  rows.forEach((r, i) => { const rank = i > 0 && r.total === rows[i - 1].total ? out[i - 1].rank : i + 1; if (rank <= top) out.push({ ...r, rank }); });
-  return out;
+  // 名次另外記（同分同名次）；不能從 out 拿上一個名次，因為超過前幾名的不會放進 out（2026-12-21 小計當機）
+  const ranks: number[] = [];
+  rows.forEach((r, i) => { ranks.push(i > 0 && r.total === rows[i - 1].total ? ranks[i - 1] : i + 1); });
+  return rows.map((r, i) => ({ ...r, rank: ranks[i] })).filter((r) => r.rank <= top);
 }
 
 /** 整組加總排名（座位表組別；沒有組別的不算） */

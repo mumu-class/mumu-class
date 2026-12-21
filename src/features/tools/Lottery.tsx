@@ -16,16 +16,13 @@ const COLORS = [C.rose, C.gold, C.sage, C.blue, C.roseSoft, C.goldSoft, C.sageSo
 const DUR = { wheel: 4600, tube: 2000, gift: 1500 } as const;
 
 /** 已抽過的名單存在這台 iPad 的這個分頁，換天自動清空 */
-const MEMO = "mumu.tools.lottery";
-function loadMemo(): { date: string; students: string[]; groups: number[] } {
-  try { const v = JSON.parse(sessionStorage.getItem(MEMO) ?? "{}"); if (v.date === morningToday()) return v; } catch { /* */ }
-  return { date: morningToday(), students: [], groups: [] };
-}
 
 /**
  * 抽籤（2026-12-20 老師需求）：直接從班級名單抽座號；可以排除已抽過、請假（轉出的學生本來就不在名單）。
  * 畫面：轉盤（全班／組別）、抽籤筒（全班／組別）、打開禮物盒（全班）。組別用座位表的組別。
  * 名單設定可以手動把學生設成：請假（今天）、已抽過、不抽（這兩種按「重新開始」都會放回）。
+ * 轉盤、抽籤筒、禮物盒三種畫面各自記「已抽過」「不抽」「剛剛抽到」（老師回饋 2026-12-20，互不影響）；
+ * 「請假」三種共用，只算今天，隔天自動清空。「重新開始」只清空目前這一種畫面。
  * 抽到的結果：抽籤筒是一支籤、禮物盒是一個禮物，上面寫座號和名字；轉盤的結果放在轉盤旁邊，不蓋住轉盤。
  * 全螢幕時只留下抽籤的圖案與按鈕，設定列收起來。
  */
@@ -35,31 +32,32 @@ export function Lottery() {
   const [view, setView] = usePersisted<View>("mumu.tools.lottery.view", "wheel");
   const [target, setTarget] = usePersisted<Target>("mumu.tools.lottery.target", "class");
   const [noRepeat, setNoRepeat] = usePersisted("mumu.tools.lottery.noRepeat", true);
-  const memo = useRef(loadMemo());
-  const [drawn, setDrawn] = useState<Set<string>>(new Set(memo.current.students));
-  const [drawnGroups, setDrawnGroups] = useState<Set<number>>(new Set(memo.current.groups));
+  // 每種畫面各自一份（key 帶畫面名稱）；已抽過只記今天
+  const today = morningToday();
+  const [drawnList, setDrawnList] = usePersisted<string[]>(`mumu.tools.lottery.drawn.${view}.${today}`, []);
+  const [groupList, setGroupList] = usePersisted<number[]>(`mumu.tools.lottery.groups.${view}.${today}`, []);
+  const drawn = useMemo(() => new Set(drawnList), [drawnList]);
+  const drawnGroups = useMemo(() => new Set(groupList), [groupList]);
+  const setDrawn = (f: Set<string> | ((d: Set<string>) => Set<string>)) => setDrawnList((l) => [...(typeof f === "function" ? f(new Set(l)) : f)]);
+  const setDrawnGroups = (f: Set<number> | ((d: Set<number>) => Set<number>)) => setGroupList((l) => [...(typeof f === "function" ? f(new Set(l)) : f)]);
   const [leaveList, setLeaveList] = usePersisted<string[] | null>(`mumu.tools.lottery.leave.${morningToday()}`, null);
   const leave = leaveList ? new Set(leaveList) : null;
   const setLeave = (f: () => Set<string>) => setLeaveList([...f()]);
-  const [savedResult, setSavedResult] = usePersisted<Result | null>("mumu.tools.lottery.result", null);
+  const [savedResult, setSavedResult] = usePersisted<Result | null>(`mumu.tools.lottery.result.${view}`, null);
   const [phase, setPhase] = useState<"idle" | "rolling" | "result">(savedResult ? "result" : "idle");
   const [result, setResultState] = useState<Result | null>(savedResult);
   const setResult = (r: Result | null) => { setResultState(r); setSavedResult(r); };
   const [winnerIdx, setWinnerIdx] = useState(-1);
-  const [history, setHistory] = usePersisted<Result[]>(`mumu.tools.lottery.history.${morningToday()}`, []);
+  const [history, setHistory] = usePersisted<Result[]>(`mumu.tools.lottery.history.${view}.${today}`, []);
   const [showSettings, setShowSettings] = useState(false);
-  // 不抽：換天也保留，按「重新開始」才放回
-  const [skipList, setSkipList] = usePersisted<string[]>("mumu.tools.lottery.skip", []);
+  // 不抽：每種畫面各自一份，換天也保留，按「重新開始」才放回
+  const [skipList, setSkipList] = usePersisted<string[]>(`mumu.tools.lottery.skip.${view}`, []);
   const [mark, setMark] = useState<"leave" | "drawn" | "skip">("leave");
   const todayLeaveSet = leave ?? data.todayLeave;
   // 抽籤時排除：請假＋不抽
   const leaveSet = useMemo(() => new Set([...todayLeaveSet, ...skipList]), [todayLeaveSet, skipList]);
   const hasGroups = data.pool.some((s) => s.group !== null);
   const t: Target = view === "gift" || !hasGroups ? "class" : target;
-
-  useEffect(() => {
-    try { sessionStorage.setItem(MEMO, JSON.stringify({ date: morningToday(), students: [...drawn], groups: [...drawnGroups] })); } catch { /* */ }
-  }, [drawn, drawnGroups]);
 
   const none = new Set<string>();
   const items: Item[] = useMemo(() => {
@@ -128,7 +126,13 @@ export function Lottery() {
         <HideInFull><button type="button" className={`${showSettings ? "chip-on" : "chip"} px-3! py-2!`} onClick={() => setShowSettings(!showSettings)}>名單設定</button></HideInFull>
       </>}>
       <HideInFull><div className="flex flex-wrap items-center gap-3">
-        <Segmented label="畫面" value={view} onChange={(v) => { setView(v); setPhase("idle"); setResult(null); }}
+        <Segmented label="畫面" value={view} onChange={(v) => {
+          // 換畫面：停掉還在轉的；新畫面顯示它自己上次抽到的結果
+          pending.current.forEach(clearTimeout); pending.current = [];
+          let r: Result | null = null;
+          try { r = JSON.parse(sessionStorage.getItem(`mumu.tools.lottery.result.${v}`) ?? "null"); } catch { /* */ }
+          setView(v); setResultState(r); setPhase(r ? "result" : "idle"); setWinnerIdx(-1);
+        }}
           options={[{ value: "wheel", label: "🎡 轉盤" }, { value: "tube", label: "🎋 抽籤筒" }, { value: "gift", label: "🎁 禮物盒" }]} />
         {view !== "gift" && (hasGroups
           ? <Segmented label="抽誰" value={target} onChange={(v) => { setTarget(v); setPhase("idle"); setResult(null); }} options={[{ value: "class", label: "全班抽一人" }, { value: "group", label: "抽一組" }]} />

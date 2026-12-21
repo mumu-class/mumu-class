@@ -154,7 +154,7 @@ function PlannerTable({ sem, bar }: { sem: Semester; bar: React.ReactNode }) {
         merge(v["國語課程進度"], autoCourseZh(v)), merge(v["社會課程進度"], autoCourseSocial(v)),
         ...hwCols.map((c) => v[c.key] ?? "")];
     });
-    downloadText(`MuMu課程進度規劃表_${sem.name.replace(/\s+/g, "")}.csv`, toCsv([header, ...body]));
+    downloadText(`MuMu作業規劃表_${sem.name.replace(/\s+/g, "")}.csv`, toCsv([header, ...body]));
   }
 
   const th = "border-b border-r border-line px-1 py-2 text-center font-black text-sm";
@@ -162,7 +162,7 @@ function PlannerTable({ sem, bar }: { sem: Semester; bar: React.ReactNode }) {
   return (
     <div className="planner">
       <style>{`@media print { @page { size: A3 landscape; margin: 7mm; } .planner-wrap { max-height: none !important; overflow: visible !important; } }`}</style>
-      <PageTitle>📚 整學期課程進度規劃表</PageTitle>
+      <PageTitle>📚 整學期作業規劃表</PageTitle>
       <div className="card mb-3 flex flex-wrap items-end gap-3 p-3 print:hidden">
         {bar}
         <div><label className="label" htmlFor="sem-start">學期開始</label>

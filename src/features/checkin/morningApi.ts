@@ -31,7 +31,7 @@ export function useMorningDay(classId: string, date: string, live = false) {
   });
 }
 
-/** 今天要建立的固定兩項，以及規劃表上今天是不是上學日（只讀規劃表，用來決定要不要自動建立） */
+/** 今天要建立的固定三項，以及規劃表上今天是不是上學日（只讀規劃表，用來決定要不要自動建立） */
 export function useMorningDefaults(classId: string, date: string) {
   const sem = useSemester(classId);
   const hol = useHolidays();

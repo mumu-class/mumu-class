@@ -15,7 +15,7 @@ const NAV = [
   { to: "/logs", icon: "logs" as NavIconKey, label: "觀察紀錄", short: "觀察" },
   { to: "/coins", icon: "coins" as NavIconKey, label: "MUMU 銀行", short: "銀行" },
   { to: "/seating", icon: "seating" as NavIconKey, label: "座位表", short: "座位" },
-  { to: "/planner", icon: "planner" as NavIconKey, label: "課程規劃", short: "規劃" },
+  { to: "/planner", icon: "planner" as NavIconKey, label: "作業規劃", short: "規劃" },
   { to: "/board", icon: "board" as NavIconKey, label: "班級看板", short: "看板" },
   { to: "/tools", icon: "tools" as NavIconKey, label: "課堂工具箱", short: "工具" },
   { to: "/settings", icon: "settings" as NavIconKey, label: "設定", short: "設定" },
