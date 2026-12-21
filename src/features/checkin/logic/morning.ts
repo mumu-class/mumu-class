@@ -1,5 +1,6 @@
 /**
- * 早上打卡台（2026-12-19 老師需求，同日修正）：每天固定兩項「整理今天書包」「繳交聯絡簿＋作業」，
+ * 早上打卡台（2026-12-19 老師需求，同日修正；2026-12-21 加「小白板缺件」）：每天固定三項
+ * 「整理今天書包」「繳交聯絡簿＋作業」「小白板缺件」（固定項目不移到任務打卡、不轉作業小管家），
  * 不帶入規劃表的內容；其他項目由老師自己新增。規劃表只用來判斷今天是不是上學日（只讀）。
  */
 import { buildRows } from "../../planner/logic/calendar";
@@ -7,6 +8,7 @@ import { buildRows } from "../../planner/logic/calendar";
 export const MORNING_DEADLINE = "09:55";
 export const BAG_NAME = "整理今天書包";
 export const SUBMIT_NAME = "繳交聯絡簿＋作業";
+export const WHITEBOARD_NAME = "小白板缺件";
 
 export type MorningKind = "bag" | "submit" | "extra";
 export type MorningItem = {
@@ -23,9 +25,9 @@ export type MorningDay = {
 };
 export type NewMorningItem = { kind: MorningKind; name: string; detail?: string; homework_item_id?: string | null };
 
-/** 建立當天時的固定兩項 */
+/** 建立當天時的固定三項。小白板缺件和聯絡簿一樣用 submit（固定項目；資料庫只分 bag／submit／extra），排在聯絡簿後面 */
 export function defaultMorningItems(): NewMorningItem[] {
-  return [{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: SUBMIT_NAME }];
+  return [{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: SUBMIT_NAME }, { kind: "submit", name: WHITEBOARD_NAME }];
 }
 
 /** 規劃表上今天是不是上學日；不在學期裡回傳 null */

@@ -30,7 +30,7 @@ export function useRetentionList(classId: string, retention?: Retention): Waitin
     return {
       tasks: tasks.map((t) => ({ id: t.id, label: t.name, missing: missingByStudent([t]).length })),
       morning: morning.data && morning.data.status === "open"
-        ? sortItems(morning.data.morning_items).map((i) => ({
+        ? sortItems(morning.data.morning_items).filter((i) => !i.moved_at).map((i) => ({
           id: i.id, label: i.name, missing: morningMissing(morning.data!, students, new Set([i.id])).length,
         }))
         : [],
@@ -48,7 +48,8 @@ export function useRetentionList(classId: string, retention?: Retention): Waitin
     const tasks = open.data.map((t) => withLiveNames(t, allStudents));
     // 沒有進行中的任務時不能說「全員完成」（PRD：避免與全員完成混淆）
     if (tasks.length === 0) return { ...base, status: "none", seats: [] };
-    return { ...base, status: "ready", seats: missingByStudent(tasks).map((r) => r.student_no) };
+    const owe = tasks.map((t) => ({ label: t.name, missing: missingByStudent([t]).length })).filter((i) => i.missing > 0);
+    return { ...base, status: "ready", seats: missingByStudent(tasks).map((r) => r.student_no), items: owe };
   }
 
   const r = retention!;
@@ -65,5 +66,9 @@ export function useRetentionList(classId: string, retention?: Retention): Waitin
   missingByStudent(tasks).forEach((x) => seats.add(x.student_no));
   for (const a of hwOpen) for (const c of a.homework_checks) if (c.status === "missing" && byId.has(c.student_id)) seats.add(byId.get(c.student_id)!);
   if (mItems.length) morningMissing(morning.data!, students, new Set(mItems.map((i) => i.id))).forEach((x) => seats.add(x.student.student_no));
-  return { ...base, status: "ready", seats: [...seats], rule };
+  // 名單下面列出要補的項目（只列還有人沒完成的），順序：早上打卡台、任務打卡、作業小管家
+  const pickedIds = new Set([...pickT, ...pickH, ...pickM]);
+  const owe = [...options.morning, ...options.tasks, ...options.homework]
+    .filter((o) => pickedIds.has(o.id) && o.missing > 0).map((o) => ({ label: o.label, missing: o.missing }));
+  return { ...base, status: "ready", seats: [...seats], rule, items: owe };
 }

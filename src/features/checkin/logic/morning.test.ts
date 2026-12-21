@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { BAG_NAME, SUBMIT_NAME, defaultMorningItems, morningMissing, morningSchoolDay, type MorningDay } from "./morning";
+import { BAG_NAME, SUBMIT_NAME, WHITEBOARD_NAME, defaultMorningItems, morningMissing, morningSchoolDay, type MorningDay } from "./morning";
 
 const sem = { start: "2026-12-14", end: "2026-12-25", holidays: {} as Record<string, string>, offDays: new Set<string>() };
 
 describe("早上打卡台", () => {
-  it("每天固定兩項，不帶入規劃表內容", () => {
-    expect(defaultMorningItems()).toEqual([{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: SUBMIT_NAME }]);
+  it("每天固定三項（書包、聯絡簿、小白板缺件），不帶入規劃表內容", () => {
+    expect(defaultMorningItems()).toEqual([{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: SUBMIT_NAME }, { kind: "submit", name: WHITEBOARD_NAME }]);
     expect(SUBMIT_NAME).toBe("繳交聯絡簿＋作業");
   });
 
