@@ -56,6 +56,17 @@ describe("時間與音量", () => {
 });
 
 import { groupTotals, scoreTotals, topStudents } from "./tools";
+describe("小計前幾名", () => {
+  it("第 6 名以後有同分也不會當機，同分同名次", async () => {
+    const { topStudents } = await import("./tools");
+    const st = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}` }));
+    const totals = new Map([["s0", 50], ["s1", 40], ["s2", 30], ["s3", 20], ["s4", 10], ["s5", 5], ["s6", 5], ["s7", 5]]);
+    expect(topStudents(st, totals, 5).map((r) => r.rank)).toEqual([1, 2, 3, 4, 5]);
+    const tie = new Map([["s0", 10], ["s1", 10], ["s2", 8], ["s3", 8], ["s4", 8], ["s5", 8], ["s6", 1]]);
+    expect(topStudents(st, tie, 5).map((r) => r.rank)).toEqual([1, 1, 3, 3, 3, 3]);
+  });
+});
+
 describe("笑臉加碼", () => {
   it("一個笑臉 5 元：+1 變 5×笑臉，其他加 5×笑臉；扣分不加碼", async () => {
     const { boostedDelta } = await import("./tools");
