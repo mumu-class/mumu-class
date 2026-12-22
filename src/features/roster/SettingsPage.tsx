@@ -151,6 +151,7 @@ const BACKUP_KEYS: Record<string, string[]> = {
   checkin_settings: ["class_id"], checkin_task_marks: ["task_id", "student_id"],
   noon_day_students: ["day_id", "student_id"], noon_marks: ["day_item_id", "student_id"],
   morning_marks: ["item_id", "student_id"], morning_leaves: ["day_id", "student_id"], board_states: ["class_id"],
+  score_settings: ["class_id"],
 };
 
 function BackupSection() {
