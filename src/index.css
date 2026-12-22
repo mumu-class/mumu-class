@@ -58,3 +58,8 @@
 @media (prefers-reduced-motion: reduce) { .tool-shake, .tool-shake-big, .tool-flicker, .tool-sand, .tool-confetti { animation: none; } }
 @keyframes tool-float { 0% { transform: translateY(6px) scale(.8); opacity: 0 } 20% { transform: translateY(0) scale(1.1); opacity: 1 } 100% { transform: translateY(-18px); opacity: 0 } }
 .tool-float { animation: tool-float 1s ease-out forwards; }
+/* 勾選框、單選、拉桿統一用主色（老師回饋 2026-12-22：缺交總覽的勾選是藍色，色系不對） */
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--color-sage); }
+@keyframes tool-wiggle { 0%,100% { transform: rotate(-.8deg) } 50% { transform: rotate(.8deg) } }
+.tool-wiggle { animation: tool-wiggle .45s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .tool-wiggle { animation: none; } }

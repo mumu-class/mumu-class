@@ -11,7 +11,14 @@ export function judge(deadline: string, at: Date): "ontime" | "late" {
 
 export type NoonMarkState = { result: NoonResult; done_at: string | null; source: NoonSource | null };
 export type NoonViewItem = { template_id: string; day_item_id: string | null; name: string; deadline: string; sort_order: number };
-export type NoonViewStudent = { student_id: string; student_no: number; name_zh: string; on_leave: boolean };
+export type NoonViewStudent = { student_id: string; student_no: number; name_zh: string; on_leave: boolean; leave_reason?: string | null };
+
+/** 中午不在的顯示文字：全天請假照寫，其他寫「不在」加原因 */
+export function awayLabel(s: { on_leave: boolean; leave_reason?: string | null }): string {
+  if (!s.on_leave) return "";
+  if (s.leave_reason === "全天請假") return "全天請假";
+  return s.leave_reason ? `不在・${s.leave_reason}` : "中午不在";
+}
 export type NoonView = {
   items: NoonViewItem[];
   students: NoonViewStudent[];
@@ -41,7 +48,7 @@ export function buildNoonView(day: NoonDay | null | undefined, templates: NoonIt
   return {
     items: items.map((i) => ({ template_id: i.template_id, day_item_id: i.id, name: i.name, deadline: hhmm(i.deadline), sort_order: i.sort_order })),
     students: day.noon_day_students.filter((s) => !s.removed_at).sort((a, b) => a.student_no - b.student_no)
-      .map((s) => ({ student_id: s.student_id, student_no: s.student_no, name_zh: s.name_zh, on_leave: s.on_leave })),
+      .map((s) => ({ student_id: s.student_id, student_no: s.student_no, name_zh: s.name_zh, on_leave: s.on_leave, leave_reason: s.leave_reason ?? null })),
     mark: (templateId, studentId) => {
       const dayItemId = dayItemOf.get(templateId);
       const m = dayItemId ? marks.get(`${dayItemId}|${studentId}`) : undefined;
@@ -79,7 +86,7 @@ export function computeSummary(view: NoonView): NoonSummary {
         else pending++;
       }
     }
-    return { ...s, ontime, late, pending, total: ontime + late + pending };
+    return { student_id: s.student_id, student_no: s.student_no, name_zh: s.name_zh, on_leave: s.on_leave, ontime, late, pending, total: ontime + late + pending };
   });
   const sum = (k: "ontime" | "late" | "pending" | "total") => items.reduce((n, i) => n + i[k], 0);
   return {

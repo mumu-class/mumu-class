@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { MiniParty } from "./MiniIcons";
 import { useParams } from "react-router-dom";
 import { GROUP_LABEL, pad2 } from "./logic/tools";
 import { deviceId, useHello, useRoomGuest, validCode } from "./roomApi";
@@ -86,12 +87,12 @@ function BuzzGuest({ guest, state, seat, device }: { guest: Guest; state: BuzzRo
     if (!go) buzz(); else tick(true);
     try { navigator.vibrate?.(60); } catch { /* */ }
   };
-  const msg = foul ? "太早按了，這題犯規" : rank === 0 ? "🎉 你搶到了！" : rank > 0 ? `你是第 ${rank + 1} 個` : winner ? `${winnerLabel}搶到了` :
+  const msg = foul ? "太早按了，這題犯規" : rank === 0 ? "你搶到了！" : rank > 0 ? `你是第 ${rank + 1} 個` : winner ? `${winnerLabel}搶到了` :
     state.phase === "idle" ? "等老師按開始" : !go ? (digit ? `${digit}……（還不能按）` : "準備……（還不能按）") : pressedRound === state.round ? "送出了！" : "搶！";
   const color = foul ? "bg-paper text-muted" : rank === 0 ? "bg-sage text-white" : go && canPress ? "bg-rose" : state.phase === "ready" ? "bg-gold-soft" : "bg-sage-soft";
   return (
     <>
-      <p className="mt-3 text-center text-3xl font-black" aria-live="assertive">{msg}</p>
+      <p className="mt-3 flex items-center justify-center gap-2 text-center text-3xl font-black" aria-live="assertive">{rank === 0 && !foul && <MiniParty size={40} />}{msg}</p>
       <button type="button" onPointerDown={(e) => { e.preventDefault(); onPress(); }} disabled={!canPress}
         className={`mx-auto mt-6 aspect-square w-full max-w-[min(80vw,58vh)] rounded-full border-8 border-ink/70 text-6xl font-black shadow-xl transition active:scale-95 disabled:opacity-90 ${color}`}>
         {rank === 0 ? "第 1！" : !go && digit && canPress ? digit : canPress ? "按！" : "•"}

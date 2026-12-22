@@ -7,8 +7,9 @@ import { morningToday, useMorningDay } from "../checkin/morningApi";
 import { useAssignments } from "../homework/api";
 import type { Retention } from "./logic/board";
 import type { WaitingList } from "./BoardScreen";
+import { oweList, shortLabel } from "./logic/retentionLabels";
 
-export type RetentionOption = { id: string; label: string; missing: number };
+export type RetentionOption = { id: string; label: string; missing: number; short?: string };
 export type RetentionOptions = { tasks: RetentionOption[]; morning: RetentionOption[]; homework: RetentionOption[] };
 
 /**
@@ -27,15 +28,17 @@ export function useRetentionList(classId: string, retention?: Retention): Waitin
   const options = useMemo<RetentionOptions>(() => {
     const tasks = (open.data ?? []).map((t) => withLiveNames(t, allStudents));
     const activeIds = new Set(students.map((s) => s.id));
+    const names = items.filter((i) => !i.archived_at).map((i) => i.name);
     return {
-      tasks: tasks.map((t) => ({ id: t.id, label: t.name, missing: missingByStudent([t]).length })),
+      tasks: tasks.map((t) => ({ id: t.id, label: t.name, missing: missingByStudent([t]).length, short: shortLabel(t.name, names) })),
       morning: morning.data && morning.data.status === "open"
         ? sortItems(morning.data.morning_items).filter((i) => !i.moved_at).map((i) => ({
-          id: i.id, label: i.name, missing: morningMissing(morning.data!, students, new Set([i.id])).length,
+          id: i.id, label: i.name, missing: morningMissing(morning.data!, students, new Set([i.id])).length, short: shortLabel(i.name, names),
         }))
         : [],
       homework: (hw.data ?? []).filter((a) => a.status === "open").map((a) => ({
         id: a.id, label: itemTitle(items, a.item_id, a.note),
+        short: items.find((i) => i.id === a.item_id)?.name ?? itemTitle(items, a.item_id, a.note),
         missing: a.homework_checks.filter((c) => c.status === "missing" && activeIds.has(c.student_id)).length,
       })),
     };
@@ -48,7 +51,7 @@ export function useRetentionList(classId: string, retention?: Retention): Waitin
     const tasks = open.data.map((t) => withLiveNames(t, allStudents));
     // 沒有進行中的任務時不能說「全員完成」（PRD：避免與全員完成混淆）
     if (tasks.length === 0) return { ...base, status: "none", seats: [] };
-    const owe = tasks.map((t) => ({ label: t.name, missing: missingByStudent([t]).length })).filter((i) => i.missing > 0);
+    const owe = oweList(options.tasks);
     return { ...base, status: "ready", seats: missingByStudent(tasks).map((r) => r.student_no), items: owe };
   }
 
@@ -68,7 +71,6 @@ export function useRetentionList(classId: string, retention?: Retention): Waitin
   if (mItems.length) morningMissing(morning.data!, students, new Set(mItems.map((i) => i.id))).forEach((x) => seats.add(x.student.student_no));
   // 名單下面列出要補的項目（只列還有人沒完成的），順序：早上打卡台、任務打卡、作業小管家
   const pickedIds = new Set([...pickT, ...pickH, ...pickM]);
-  const owe = [...options.morning, ...options.tasks, ...options.homework]
-    .filter((o) => pickedIds.has(o.id) && o.missing > 0).map((o) => ({ label: o.label, missing: o.missing }));
+  const owe = oweList([...options.morning, ...options.tasks, ...options.homework].filter((o) => pickedIds.has(o.id)));
   return { ...base, status: "ready", seats: [...seats], rule, items: owe };
 }

@@ -90,7 +90,9 @@ export function levelLight(level: number, yellowAt: number, redAt: number): Ligh
 
 // ───────── 課堂計分器 ─────────
 export const SCORE_STEPS = [1, 5, 10, 50, 100] as const;
-export type ScoreLog = { id: string; studentId: string; delta: number; at: number };
+export type ScoreLog = { id: string; studentId: string; delta: number; at: number; reason?: string | null };
+/** 加分原因（老師需求 2026-12-22）：上課、午睡、打工；其他可以自己打字 */
+export const SCORE_REASONS = ["上課", "午睡", "打工"] as const;
 
 /**
  * 笑臉加碼（老師選的算法，2026-12-20）：一個笑臉 5 元。按 +1 時變成 5 × 笑臉數；

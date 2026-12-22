@@ -8,7 +8,7 @@ describe("checkinErrorText／isRuleError", () => {
   });
   it("中午時段的拒絕原因", () => {
     for (const [code, text] of [
-      ["noon_closed", "已過 17:00，今天的紀錄已鎖定"], ["noon_on_leave", "這位同學今天請假"],
+      ["noon_closed", "已過 17:00，今天的紀錄已鎖定"], ["noon_on_leave", "這位同學中午不在（免打卡）"],
       ["noon_no_item", "任務已更新，請重新整理"], ["noon_no_day", "那天沒有中午紀錄"],
     ]) {
       expect(isRuleError({ message: code })).toBe(true);

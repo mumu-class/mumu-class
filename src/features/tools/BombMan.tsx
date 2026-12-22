@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { MiniBomb } from "./MiniIcons";
 import { BOMB_PATTERNS, bombCells, pad2, pickRandom, type BombPattern, type PoolStudent } from "./logic/tools";
 import { boom, tick, unlock } from "./sound";
 import { ToolFrame } from "./ToolFrame";
@@ -70,7 +71,7 @@ export function BombMan() {
         ))}
         <button type="button" className="btn ml-auto px-5! py-3! text-xl" disabled={!student && !pattern}
           onClick={() => { if (busy.current) return; setStudent(null); setPattern(null); }}>重置</button>
-        <button type="button" className="btn-primary px-8! py-3! text-2xl" disabled={!pool.length} onClick={() => roll(true, true)}>💣 一起抽</button>
+        <button type="button" className="btn-primary px-8! py-3! text-2xl" disabled={!pool.length} onClick={() => roll(true, true)}><span className="inline-flex items-center gap-2"><MiniBomb size={30} />一起抽</span></button>
       </div>
 
       <div className="mt-4 flex-1">
@@ -89,7 +90,7 @@ export function BombMan() {
                 return (
                   <div key={`${r},${c}`} className={`flex min-h-16 flex-col items-center justify-center rounded-xl border-2 p-1 text-center transition ${
                     isCenter ? "tool-pop border-rose-ink bg-rose" : on ? "tool-pop border-[#c08a57] bg-gold-soft" : s ? "border-line bg-sheet" : "border-dashed border-line bg-paper"}`}>
-                    {s && <><span className="text-2xl font-black tabular-nums leading-none">{isCenter ? "💣" : ""}{pad2(s.student_no)}</span><span className="max-w-full truncate text-sm font-bold">{s.name_zh}</span></>}
+                    {s && <><span className="text-2xl font-black tabular-nums leading-none">{isCenter && <span className="mr-0.5 inline-block align-middle"><MiniBomb size={24} /></span>}{pad2(s.student_no)}</span><span className="max-w-full truncate text-sm font-bold">{s.name_zh}</span></>}
                   </div>
                 );
               }))}

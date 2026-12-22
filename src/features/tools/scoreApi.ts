@@ -13,10 +13,10 @@ export function useScores(classId: string) {
     queryKey: key(classId),
     refetchInterval: 6000,
     queryFn: async (): Promise<ScoreLog[]> => {
-      const { data, error } = await supabase.from("score_events").select("id,student_id,delta,created_at")
+      const { data, error } = await supabase.from("score_events").select("id,student_id,delta,created_at,reason")
         .eq("class_id", classId).is("cleared_at", null).is("undone_at", null).order("created_at").limit(5000);
       if (error) throw error;
-      return (data ?? []).map((r) => ({ id: r.id as string, studentId: r.student_id as string, delta: r.delta as number, at: Date.parse(r.created_at as string) }));
+      return (data ?? []).map((r) => ({ id: r.id as string, studentId: r.student_id as string, delta: r.delta as number, at: Date.parse(r.created_at as string), reason: (r.reason as string | null) ?? null }));
     },
   });
 }
@@ -26,15 +26,15 @@ export function useScoreMutations(classId: string) {
   const k = key(classId);
   const refresh = () => qc.invalidateQueries({ queryKey: k });
   const add = useMutation({
-    mutationFn: async (v: { studentId: string; delta: number }) => {
-      const { error } = await supabase.rpc("score_add", { p_class_id: classId, p_student_id: v.studentId, p_delta: v.delta });
+    mutationFn: async (v: { studentId: string; delta: number; reason?: string | null }) => {
+      const { error } = await supabase.rpc("score_add", { p_class_id: classId, p_student_id: v.studentId, p_delta: v.delta, p_reason: v.reason ?? null });
       if (error) throw error;
     },
     // 先顯示在畫面上，存好後再以資料庫為準
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: k });
       const prev = qc.getQueryData<ScoreLog[]>(k);
-      qc.setQueryData<ScoreLog[]>(k, (l) => [...(l ?? []), { id: `tmp-${Date.now()}-${Math.random()}`, studentId: v.studentId, delta: v.delta, at: Date.now() }]);
+      qc.setQueryData<ScoreLog[]>(k, (l) => [...(l ?? []), { id: `tmp-${Date.now()}-${Math.random()}`, studentId: v.studentId, delta: v.delta, at: Date.now(), reason: v.reason ?? null }]);
       return { prev };
     },
     onError: (_e, _v, c) => { if (c?.prev) qc.setQueryData(k, c.prev); },
@@ -53,8 +53,9 @@ export function useScoreMutations(classId: string) {
 }
 
 /** 笑臉、加或扣、每次幾分：存在資料庫，所有裝置同步（每 3 秒重讀；讀不到時用預設值） */
-export type ScoreSettings = { smiles: number; step: number; sign: "plus" | "minus" };
-const DEFAULT_SETTINGS: ScoreSettings = { smiles: 0, step: 1, sign: "plus" };
+/** reason：目前選的加分原因（null＝不記原因），所有裝置同步 */
+export type ScoreSettings = { smiles: number; step: number; sign: "plus" | "minus"; reason: string | null };
+const DEFAULT_SETTINGS: ScoreSettings = { smiles: 0, step: 1, sign: "plus", reason: null };
 const skey = (classId: string) => ["score-settings", classId];
 
 export function useScoreSettings(classId: string) {
@@ -64,9 +65,9 @@ export function useScoreSettings(classId: string) {
     queryKey: k,
     refetchInterval: 3000,
     queryFn: async (): Promise<ScoreSettings> => {
-      const { data, error } = await supabase.from("score_settings").select("smiles,step,sign").eq("class_id", classId).maybeSingle();
+      const { data, error } = await supabase.from("score_settings").select("smiles,step,sign,reason").eq("class_id", classId).maybeSingle();
       if (error) throw error;
-      return data ? { smiles: data.smiles as number, step: data.step as number, sign: data.sign as "plus" | "minus" } : DEFAULT_SETTINGS;
+      return data ? { smiles: data.smiles as number, step: data.step as number, sign: data.sign as "plus" | "minus", reason: (data.reason as string | null) ?? null } : DEFAULT_SETTINGS;
     },
   });
   const save = useMutation({

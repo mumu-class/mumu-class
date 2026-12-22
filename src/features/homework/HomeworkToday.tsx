@@ -6,7 +6,8 @@ import { Empty, ErrorBox, Loading, PageTitle } from "../../shared/ui";
 import { useAssignments, useCreateAssignment, useReorderAssignments, useSetChecks, useUpdateAssignment } from "./api";
 import { HomeworkTabs } from "./HomeworkTabs";
 import { ItemSelect } from "./ItemSelect";
-import { moveItem, sortOpen } from "./logic/order";
+import { sortOpen } from "./logic/order";
+import { useDragSort } from "../../shared/useDragSort";
 import { parseNums } from "./logic/parseNums";
 
 export function HomeworkToday() {
@@ -20,6 +21,8 @@ export function HomeworkToday() {
   const [batch, setBatch] = useState("");
 
   const open = sortOpen((q.data ?? []).filter((a) => a.status === "open"));
+  // 上排作業：按住拖拉換順序（老師回饋 2026-12-22，原本是箭頭）
+  const sort = useDragSort(open.map((x) => x.id), (ids) => reorder.mutate(ids, { onError: () => toast("順序沒有存到，請再試一次") }), "hw-tabs");
 
   if (q.error) return <ErrorBox error={q.error} />;
   if (q.isLoading) return <Loading />;
@@ -55,23 +58,21 @@ export function HomeworkToday() {
     });
   }
 
-  function move(index: number, delta: -1 | 1) {
-    reorder.mutate(moveItem(open, index, delta).map((x) => x.id), { onError: () => toast("順序沒有存到，請再試一次") });
-  }
+  const openById = new Map(open.map((x) => [x.id, x]));
 
   return (
     <>
       <PageTitle>作業小管家</PageTitle>
       <HomeworkTabs />
       <div className="tabbar mb-3">
-        {open.map((x, i) => {
+        {sort.order.map((id) => {
+          const x = openById.get(id);
+          if (!x) return null;
           const on = x.id === a?.id;
           return (
-            <span key={x.id} className="inline-flex shrink-0 items-center gap-1">
-              {on && i > 0 && <button className="chip px-2" aria-label="往前移" onClick={() => move(i, -1)}>◀</button>}
-              <button className={on ? "chip-on" : "chip"} onClick={() => setSelected(x.id)}>{itemTitle(items, x.item_id, x.note)}</button>
-              {on && i < open.length - 1 && <button className="chip px-2" aria-label="往後移" onClick={() => move(i, 1)}>▶</button>}
-            </span>
+            <button key={x.id} {...sort.bind(x.id)} title="按住可以拖拉換順序"
+              className={`${on ? "chip-on" : "chip"} shrink-0 transition ${sort.dragging === x.id ? "scale-110 shadow-lg ring-2 ring-sage" : ""}`}
+              onClick={() => setSelected(x.id)}>{itemTitle(items, x.item_id, x.note)}</button>
           );
         })}
         <button className={!a ? "chip-on" : "chip"} onClick={() => setSelected("new")}>＋ 新作業</button>
@@ -96,17 +97,17 @@ export function HomeworkToday() {
             <span className="text-sm text-muted tabular-nums">已交 {done} / {checks.length}・缺 {checks.length - done}</span>
           </div>
           {checks.length === 0 ? <Empty>這份作業建立時沒有在籍學生。</Empty> : (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
               {checks.map((c) => {
                 const s = byId.get(c.student_id);
                 const isDone = c.status === "done";
                 return (
                   <button key={c.student_id}
                     onClick={() => setChecks.mutate({ assignmentId: a.id, studentIds: [c.student_id], status: isDone ? "missing" : "done" })}
-                    className={`flex min-h-14 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2 py-2 text-base font-black lg:text-sm ${isDone ? "border-sage-soft bg-sage-soft text-sage" : "border-rose bg-rose text-rose-ink"}`}>
-                    <span className="text-sm opacity-75">{s?.student_no}</span>
-                    <span>{s?.name_zh ?? "（已移除）"}</span>
-                    {isDone && <span>✓</span>}
+                    className={`relative flex aspect-square touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border p-1 font-black transition active:scale-95 ${isDone ? "border-sage-soft bg-sage-soft text-sage" : "border-rose bg-rose text-rose-ink"}`}>
+                    <span className="text-2xl leading-none tabular-nums">{s ? String(s.student_no).padStart(2, "0") : "—"}</span>
+                    <span className="max-w-full truncate text-sm">{s?.name_zh ?? "（已移除）"}</span>
+                    {isDone && <span className="absolute right-1.5 top-1 text-base">✓</span>}
                   </button>
                 );
               })}

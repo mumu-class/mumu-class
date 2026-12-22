@@ -32,7 +32,7 @@ export function NoonSummaryTables({ summary }: { summary: NoonSummary }) {
           <thead>
             <tr className="bg-sage-soft text-sm text-sage">
               <th className={th}>固定任務</th><th className={th}>準時人數</th><th className={th}>準時率</th>
-              <th className={th}>逾時人數</th><th className={th}>逾時率</th><th className={th}>未完成</th><th className={th}>請假</th>
+              <th className={th}>逾時人數</th><th className={th}>逾時率</th><th className={th}>未完成</th><th className={th}>不在</th>
             </tr>
           </thead>
           <tbody>
@@ -55,7 +55,7 @@ export function NoonSummaryTables({ summary }: { summary: NoonSummary }) {
 
       <div className="mb-2 flex flex-wrap items-baseline gap-x-4">
         <h2 className="text-lg font-black">個別學生完成率</h2>
-        <span className="text-sm text-muted">分母是 {o.items} 項任務；全班 {o.students} 位學生{o.leave_students > 0 ? `（請假 ${o.leave_students} 位不計）` : ""}</span>
+        <span className="text-sm text-muted">分母是 {o.items} 項任務；全班 {o.students} 位學生{o.leave_students > 0 ? `（中午不在 ${o.leave_students} 位不計）` : ""}</span>
       </div>
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[36rem] text-left">
@@ -73,7 +73,7 @@ export function NoonSummaryTables({ summary }: { summary: NoonSummary }) {
                 <td className="p-2 font-bold whitespace-nowrap"><span className="tabular-nums">{String(s.student_no).padStart(2, "0")}</span> {s.name_zh}</td>
                 {s.on_leave ? (
                   <>
-                    <td className="p-2 font-bold text-muted">請假</td>
+                    <td className="p-2 font-bold text-muted">不在</td>
                     <td className="p-2 text-muted">—</td><td className="p-2 text-muted">—</td><td className="p-2 text-muted">—</td><td className="p-2 text-muted">—</td>
                   </>
                 ) : (
