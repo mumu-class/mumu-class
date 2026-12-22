@@ -70,6 +70,8 @@ export type NoonItem = { id: string; class_id: string; name: string; deadline: s
 export type NoonDayItem = { id: string; day_id: string; template_id: string; name: string; deadline: string; sort_order: number };
 export type NoonDayStudent = {
   day_id: string; student_id: string; student_no: number; name_zh: string; on_leave: boolean; removed_at: string | null;
+  /** 中午不在的原因（社團、外務、請假、全天請假…）；舊資料沒有 */
+  leave_reason?: string | null;
 };
 export type NoonMark = {
   day_item_id: string; student_id: string; day_id: string; result: NoonResult; done_at: string | null; source: NoonSource | null;
@@ -106,7 +108,7 @@ export type NoonToday = {
 export type NoonSetResult = {
   result: NoonResult; done_at: string | null; source: NoonSource | null; event_id: number | null; day_id: string;
 };
-export type NoonLeaveResult = { on_leave: boolean; event_id: number | null; day_id: string };
+export type NoonLeaveResult = { on_leave: boolean; event_id: number | null; day_id: string; leave_reason?: string | null };
 
 // ───────────── 學生觀察紀錄（PRD 06；migration 20261129120000_student_log.sql） ─────────────
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MiniBell, MiniBellOff } from "./MiniIcons";
 import { Link } from "react-router-dom";
 import { ErrorBoundary } from "../../shared/ErrorBoundary";
 import { TOOLS } from "./ToolsHome";
@@ -53,7 +54,7 @@ export function ToolCombo() {
           <Segmented label="大小" value={ratio} onChange={setRatio} options={[{ value: "2:1", label: layout2 === "lr" ? "左大" : "上大" }, { value: "1:1", label: "一樣大" }, { value: "1:2", label: layout2 === "lr" ? "右大" : "下大" }]} />
         </>}
         <div className="ml-auto flex gap-2">
-          <button type="button" className={`${sound ? "chip-on" : "chip"} px-3! py-2!`} aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? "🔔 音效開" : "🔕 音效關"}</button>
+          <button type="button" className={`${sound ? "chip-on" : "chip"} px-3! py-2!`} aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? <span className="inline-flex items-center gap-1"><MiniBell size={20} />音效開</span> : <span className="inline-flex items-center gap-1"><MiniBellOff size={20} />音效關</span>}</button>
           <button type="button" className="chip px-3! py-2!" onClick={toggleFull}>{full ? "結束全螢幕" : "全螢幕"}</button>
         </div>
       </div>

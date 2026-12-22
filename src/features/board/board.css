@@ -123,3 +123,8 @@
 /* 看板按鈕：新增的看板也各自一顆，放不下就換行（不要橫向捲動藏起來） */
 .mumu-board .scene-tabs{flex-wrap:wrap;overflow:visible}
 .mumu-board .scene-tabs button{flex:0 0 auto}
+/* 投影中也能設定倒數（老師回饋 2026-12-22） */
+.mumu-board .timer-popover.in-projection{z-index:40;bottom:70px}
+.mumu-board .projection-controls button.selected{background:#e7efe3;color:#315e55}
+.mumu-board .auto-sound-row{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#4d6150;margin-bottom:10px}
+.mumu-board .auto-sound-row input{width:18px;height:18px}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MiniBolt, MiniCloud, MiniVote } from "./MiniIcons";
 import { useClassData } from "../../lib/classData";
 import { answerList, ideaClouds, pad2, voteCounts } from "./logic/tools";
 import { chime, unlock } from "./sound";
@@ -92,7 +93,7 @@ export function DiscussionCloud() {
       <div className="card mt-3 grid gap-3 p-4">
         <div className="flex flex-wrap items-center gap-3">
           <Segmented label="玩法" value={mode} onChange={(m) => { if (!collecting) setMode(m); }}
-            options={[{ value: "vote", label: "📊 投票" }, { value: "answer", label: "⚡ 答題（依速度）" }, { value: "idea", label: "☁️ 集思廣益" }]} />
+            options={[{ value: "vote", label: "投票", icon: <MiniVote /> }, { value: "answer", label: "答題（依速度）", icon: <MiniBolt /> }, { value: "idea", label: "集思廣益", icon: <MiniCloud /> }]} />
           <div className="ml-auto flex gap-2">
             {collecting ? <button type="button" className="btn px-6! py-3! text-xl" onClick={() => void stopCollect()}>停止收集</button>
               : <button type="button" className="btn-primary px-8! py-3! text-xl" disabled={!canStart} onClick={() => void startCollect()}>{!fresh ? "出下一題" : "開始收集"}</button>}

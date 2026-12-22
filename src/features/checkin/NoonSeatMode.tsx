@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { NoonMarkState, NoonViewItem, NoonViewStudent } from "./logic/noon";
+import { awayLabel, type NoonMarkState, type NoonViewItem, type NoonViewStudent } from "./logic/noon";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -21,12 +21,12 @@ export function NoonSeatGrid({ students, items, mark, locked, onOpen }: {
         const all = items.length > 0 && done === items.length;
         return (
           <button key={s.student_id} type="button" disabled={s.on_leave} onClick={() => onOpen(s)}
-            aria-label={`${s.student_no} ${s.name_zh}${s.on_leave ? "，請假" : `，完成 ${done} 項，共 ${items.length} 項`}`}
+            aria-label={`${s.student_no} ${s.name_zh}${s.on_leave ? `，${awayLabel(s)}` : `，完成 ${done} 項，共 ${items.length} 項`}`}
             className={`flex h-24 touch-manipulation flex-col items-center justify-center rounded-xl border-2 text-center font-black transition active:scale-95 disabled:opacity-50 ${
               s.on_leave ? "border-line bg-paper text-muted" : all ? "border-sage-soft bg-sage-soft text-sage" : "border-line bg-sheet text-ink"}`}>
             <span className="text-3xl leading-none tabular-nums">{pad2(s.student_no)}</span>
             <span className="mt-1 max-w-full truncate px-1 text-sm font-bold">{s.name_zh}</span>
-            <span className="text-[11px] font-bold text-muted tabular-nums">{s.on_leave ? "請假" : locked ? `${done}/${items.length}` : all ? "全部完成" : `${done}/${items.length}`}</span>
+            <span className="text-[11px] font-bold text-muted tabular-nums">{s.on_leave ? awayLabel(s) : locked ? `${done}/${items.length}` : all ? "全部完成" : `${done}/${items.length}`}</span>
           </button>
         );
       })}

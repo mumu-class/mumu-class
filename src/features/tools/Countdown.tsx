@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MiniBomb, MiniFlower, MiniHourglass } from "./MiniIcons";
 import { C, INK } from "../../shared/NavIcons";
 import { formatClock } from "./logic/tools";
 import { bloom, boom, softBell, tick, unlock } from "./sound";
@@ -7,8 +8,8 @@ import { TimerToolIcon } from "./ToolIcons";
 import { usePersisted } from "./usePersisted";
 
 type Theme = "bomb" | "hourglass" | "flower";
-const THEMES: { value: Theme; label: string }[] = [
-  { value: "bomb", label: "💣 炸彈（刺激）" }, { value: "hourglass", label: "⏳ 沙漏（溫和）" }, { value: "flower", label: "🌸 開花（緩和）" },
+const THEMES: { value: Theme; label: string; icon?: React.ReactNode }[] = [
+  { value: "bomb", label: "炸彈（刺激）", icon: <MiniBomb /> }, { value: "hourglass", label: "沙漏（溫和）", icon: <MiniHourglass /> }, { value: "flower", label: "開花（緩和）", icon: <MiniFlower /> },
 ];
 const PRESETS = [30, 60, 120, 180, 300, 600, 900];
 const KEY = "mumu.tools.countdown";
