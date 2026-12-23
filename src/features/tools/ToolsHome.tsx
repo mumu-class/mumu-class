@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useDragSort } from "../../shared/useDragSort";
+import { useClassData } from "../../lib/classData";
 import { usePersisted } from "./usePersisted";
+import { useToolOrder } from "./toolPrefsApi";
 import { MiniPuzzle } from "./MiniIcons";
 import { TOOL_ICONS } from "./ToolIcons";
 
@@ -18,19 +20,21 @@ export const TOOLS = [
 ] as const;
 export type ToolKey = typeof TOOLS[number]["key"];
 
-/** 這台裝置記住的排列順序；新加的工具排在最後 */
+/** 排列順序；新加的工具排在最後 */
 export function orderTools(saved: string[]): ToolKey[] {
   const keys = TOOLS.map((t) => t.key as ToolKey);
   const known = saved.filter((k): k is ToolKey => keys.includes(k as ToolKey));
   return [...new Set([...known, ...keys])];
 }
 
-/** 課堂工具箱首頁（2026-12-20 老師需求）：iPad 操作、鏡像投影到大螢幕。按「調整位置」後可以拖拉排列（每台裝置記住） */
+/** 課堂工具箱首頁（2026-12-20 老師需求）：iPad 操作、鏡像投影到大螢幕。按「調整位置」後可以拖拉排列（12/23 起所有裝置同步） */
 export function ToolsHome() {
-  const [saved, setSaved] = usePersisted<string[]>("mumu.tools.order", [], "local");
+  const { cls } = useClassData();
+  const [local, setLocal] = usePersisted<string[]>("mumu.tools.order", [], "local");
+  const cloud = useToolOrder(cls.id, local);
   const [arranging, setArranging] = useState(false);
-  const order = orderTools(saved);
-  const sort = useDragSort(order, (ids) => setSaved(ids), "tools-home", true);
+  const order = orderTools(cloud.order);
+  const sort = useDragSort(order, (ids) => { setLocal(ids); cloud.save(ids); }, "tools-home", true);
   const byKey = new Map(TOOLS.map((t) => [t.key as string, t]));
   return (
     <div className="space-y-4">

@@ -7,6 +7,7 @@ import { useAssignments, useCreateAssignment, useReorderAssignments, useSetCheck
 import { HomeworkTabs } from "./HomeworkTabs";
 import { ItemSelect } from "./ItemSelect";
 import { sortOpen } from "./logic/order";
+import { useFitGrid } from "../../shared/useFitGrid";
 import { useDragSort } from "../../shared/useDragSort";
 import { parseNums } from "./logic/parseNums";
 
@@ -23,6 +24,8 @@ export function HomeworkToday() {
   const open = sortOpen((q.data ?? []).filter((a) => a.status === "open"));
   // 上排作業：按住拖拉換順序（老師回饋 2026-12-22，原本是箭頭）
   const sort = useDragSort(open.map((x) => x.id), (ids) => reorder.mutate(ids, { onError: () => toast("順序沒有存到，請再試一次") }), "hw-tabs");
+  const shown = selected === "new" ? undefined : open.find((x) => x.id === selected) ?? open[0];
+  const fit = useFitGrid(shown?.homework_checks.length ?? 0);
 
   if (q.error) return <ErrorBox error={q.error} />;
   if (q.isLoading) return <Loading />;
@@ -97,16 +100,17 @@ export function HomeworkToday() {
             <span className="text-sm text-muted tabular-nums">已交 {done} / {checks.length}・缺 {checks.length - done}</span>
           </div>
           {checks.length === 0 ? <Empty>這份作業建立時沒有在籍學生。</Empty> : (
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
+            <div ref={fit.ref} className="grid justify-center" style={{ gap: fit.gap, gridTemplateColumns: `repeat(${fit.cols}, ${fit.size}px)` }}>
               {checks.map((c) => {
                 const s = byId.get(c.student_id);
                 const isDone = c.status === "done";
                 return (
                   <button key={c.student_id}
                     onClick={() => setChecks.mutate({ assignmentId: a.id, studentIds: [c.student_id], status: isDone ? "missing" : "done" })}
-                    className={`relative flex aspect-square touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border p-1 font-black transition active:scale-95 ${isDone ? "border-sage-soft bg-sage-soft text-sage" : "border-rose bg-rose text-rose-ink"}`}>
-                    <span className="text-2xl leading-none tabular-nums">{s ? String(s.student_no).padStart(2, "0") : "—"}</span>
-                    <span className="max-w-full truncate text-sm">{s?.name_zh ?? "（已移除）"}</span>
+                    style={{ height: fit.size }}
+                    className={`relative flex touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border p-1 font-black transition active:scale-95 ${isDone ? "border-sage-soft bg-sage-soft text-sage" : "border-rose bg-rose text-rose-ink"}`}>
+                    <span className={`${fit.size < 72 ? "text-lg" : "text-2xl"} leading-none tabular-nums`}>{s ? String(s.student_no).padStart(2, "0") : "—"}</span>
+                    <span className={`max-w-full truncate ${fit.size < 72 ? "text-xs" : "text-sm"}`}>{s?.name_zh ?? "（已移除）"}</span>
                     {isDone && <span className="absolute right-1.5 top-1 text-base">✓</span>}
                   </button>
                 );

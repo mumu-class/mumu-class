@@ -9,7 +9,7 @@ import { defaultMorningItems, morningSchoolDay, type MorningDay, type NewMorning
 
 const DAY_COLS = "id,class_id,date,status,transferred_at,transfer_summary,"
   + "morning_items(id,day_id,kind,name,detail,homework_item_id,deadline,sort_order,moved_at),"
-  + "morning_marks(item_id,student_id,result,done_at),morning_leaves(student_id)";
+  + "morning_marks(item_id,student_id,result,done_at),morning_leaves(student_id),morning_exempts(item_id,student_id)";
 
 export const morningKeys = {
   all: ["checkin", "morning"],
@@ -113,7 +113,18 @@ export function useMorningMutations(classId: string, date: string) {
     mutationFn: (v: { dayId: string; studentId: string; on: boolean }) => callRpc<null>("morning_set_leave", { p_day_id: v.dayId, p_student_id: v.studentId, p_on: v.on }),
     onSettled: refresh,
   });
-  return { create, add, update, discard, deadline, setDone, leave };
+  /** 某一項某位學生免打卡（只影響那一格） */
+  const setExempt = useMutation({
+    mutationFn: (v: { itemId: string; studentId: string; on: boolean }) =>
+      callRpc<{ exempt: boolean }>("morning_set_exempt", { p_item_id: v.itemId, p_student_id: v.studentId, p_on: v.on }),
+    onMutate: (v) => patch((d) => {
+      const list = (d.morning_exempts ?? []).filter((e) => !(e.item_id === v.itemId && e.student_id === v.studentId));
+      if (v.on) list.push({ item_id: v.itemId, student_id: v.studentId });
+      return { ...d, morning_exempts: list };
+    }),
+    onSettled: refresh,
+  });
+  return { create, add, update, discard, deadline, setDone, leave, setExempt };
 }
 
 export const morningToday = () => taipeiToday();

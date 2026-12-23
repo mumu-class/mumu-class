@@ -7,7 +7,7 @@ import { useToast } from "../../shared/Toast";
 import { isRejected } from "./api";
 import { useClassroom } from "./classroom";
 import {
-  MORNING_DEADLINE, morningMissing, sortItems, type MorningDay, type MorningItem,
+  MORNING_DEADLINE, exemptKeys, morningCell, sortItems, type MorningCell, type MorningDay, type MorningItem,
 } from "./logic/morning";
 import { defaultMorningItems } from "./logic/morning";
 import { morningToday, useMorningDay, useMorningDefaults, useMorningMutations, useMorningTransferCatchup } from "./morningApi";
@@ -77,6 +77,7 @@ function MorningToday({ day, students, teacher, m }: { day: MorningDay; students
   const moved = useMemo(() => all.filter((i) => i.moved_at), [all]);
   const done = useMemo(() => new Map(day.morning_marks.map((x) => [`${x.item_id}|${x.student_id}`, x])), [day.morning_marks]);
   const leave = useMemo(() => new Set(day.morning_leaves.map((l) => l.student_id)), [day.morning_leaves]);
+  const exempt = useMemo(() => exemptKeys(day), [day]);
   const [open, setOpen] = useState<Student | null>(null);
   const [pendingCancel, setPendingCancel] = useState<{ item: MorningItem; s: Student } | null>(null);
   const locked = day.status !== "open";
@@ -102,12 +103,12 @@ function MorningToday({ day, students, teacher, m }: { day: MorningDay; students
         </p>
       )}
 
-      <MorningSeatGrid students={students} items={items} done={done} leave={leave} onOpen={setOpen} />
+      <MorningSeatGrid students={students} items={items} done={done} leave={leave} exempt={exempt} onOpen={setOpen} />
 
       {teacher && <MorningTeacher day={day} items={all} students={students} m={m} locked={locked} deadline={deadline} />}
 
       {open && (
-        <MorningPanel student={open} items={items} done={done} locked={locked}
+        <MorningPanel student={open} items={items} done={done} exempt={exempt} locked={locked}
           onTap={(it, isDone, onOk) => {
             if (isDone && !onOk) { setPendingCancel({ item: it, s: open }); return; }
             tap(it, open, isDone, onOk);
@@ -131,25 +132,27 @@ function MorningToday({ day, students, teacher, m }: { day: MorningDay; students
   );
 }
 
-function MorningSeatGrid({ students, items, done, leave, onOpen }: {
-  students: Student[]; items: MorningItem[]; done: Map<string, { result: string }>; leave: Set<string>; onOpen: (s: Student) => void;
+function MorningSeatGrid({ students, items, done, leave, exempt, onOpen }: {
+  students: Student[]; items: MorningItem[]; done: Map<string, { result: string }>; leave: Set<string>; exempt: Set<string>; onOpen: (s: Student) => void;
 }) {
   return (
     <div className="grid grid-cols-5 gap-3 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10" role="group" aria-label="點自己的座號開始打卡">
       {students.map((s) => {
         const onLeave = leave.has(s.id);
-        const marks = items.map((it) => done.get(`${it.id}|${s.id}`));
+        // 免打卡的項目不用打（12/23）
+        const mine = items.filter((it) => !exempt.has(`${it.id}|${s.id}`) || done.has(`${it.id}|${s.id}`));
+        const marks = mine.map((it) => done.get(`${it.id}|${s.id}`));
         const n = marks.filter(Boolean).length;
-        const all = items.length > 0 && n === items.length;
+        const all = items.length > 0 && n === mine.length;
         const late = marks.some((x) => x?.result === "late");
         return (
           <button key={s.id} type="button" disabled={onLeave} onClick={() => onOpen(s)}
-            aria-label={`${s.student_no} ${s.name_zh}${onLeave ? "，請假" : `，完成 ${n} 項，共 ${items.length} 項`}`}
+            aria-label={`${s.student_no} ${s.name_zh}${onLeave ? "，請假" : `，完成 ${n} 項，共 ${mine.length} 項`}`}
             className={`flex h-24 touch-manipulation flex-col items-center justify-center rounded-xl border-2 text-center font-black transition active:scale-95 disabled:opacity-50 ${
               onLeave ? "border-line bg-paper text-muted" : all ? (late ? "border-late-line bg-late-soft text-late-ink" : "border-sage-soft bg-sage-soft text-sage") : "border-line bg-sheet text-ink"}`}>
             <span className="text-3xl leading-none tabular-nums">{pad2(s.student_no)}</span>
             <span className="mt-1 max-w-full truncate px-1 text-sm font-bold">{s.name_zh}</span>
-            <span className="text-[11px] font-bold text-muted tabular-nums">{onLeave ? "請假" : all ? "全部完成" : `${n}/${items.length}`}</span>
+            <span className="text-[11px] font-bold text-muted tabular-nums">{onLeave ? "請假" : all ? "全部完成" : `${n}/${mine.length}`}</span>
           </button>
         );
       })}
@@ -158,8 +161,8 @@ function MorningSeatGrid({ students, items, done, leave, onOpen }: {
 }
 
 /** 個人視窗：只有自己的項目；繳交的每一項分開打勾。5 秒沒有操作自動關閉 */
-function MorningPanel({ student, items, done, locked, onTap, onClose }: {
-  student: Student; items: MorningItem[]; done: Map<string, { result: string }>; locked: boolean;
+function MorningPanel({ student, items, done, exempt, locked, onTap, onClose }: {
+  student: Student; items: MorningItem[]; done: Map<string, { result: string }>; exempt: Set<string>; locked: boolean;
   /** onOk 有給＝這次視窗裡的打卡／復原；沒給的取消要先確認 */
   onTap: (it: MorningItem, isDone: boolean, onOk?: () => void) => void;
   onClose: () => void;
@@ -189,6 +192,12 @@ function MorningPanel({ student, items, done, locked, onTap, onClose }: {
                 {list.map((it) => {
                   const mk = done.get(`${it.id}|${student.id}`);
                   const mine = session.has(it.id);
+                  if (!mk && exempt.has(`${it.id}|${student.id}`)) return (
+                    <li key={it.id} className="flex items-center gap-3 rounded-xl border-2 border-line bg-paper p-3 text-muted">
+                      <div className="min-w-0 flex-1 text-xl font-black break-words">{it.name}</div>
+                      <span className="rounded-full border-2 border-line px-4 py-2 text-lg font-black">免打卡</span>
+                    </li>
+                  );
                   return (
                     <li key={it.id} className={`flex items-center gap-3 rounded-xl border-2 p-3 ${
                       mk?.result === "ontime" ? "border-sage-soft bg-sage-soft" : mk?.result === "late" ? "border-late-line bg-late-soft" : "border-line bg-sheet"}`}>
@@ -230,8 +239,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
 }) {
   const toast = useToast();
   const { items: hwItems } = useClassData();
-  // 已搬到一般打卡台的不列（那邊有自己的未完成名單）
-  const missing = useMemo(() => morningMissing(day, students, new Set(items.filter((i) => !i.moved_at).map((i) => i.id))), [day, students, items]);
+  const [tab, setTab] = useState<"progress" | "items" | "leave">("progress");
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", detail: "" });
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
@@ -255,19 +263,17 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
   };
 
   return (
-    <section className="card space-y-5 p-4">
-      <div>
-        <h3 className="text-lg font-black">還沒完成（{missing.length} 人）</h3>
-        {missing.length === 0 ? <p className="text-sm text-muted">全部完成 🎉</p> : (
-          <ul className="mt-1 space-y-1 text-sm">
-            {missing.map((r) => (
-              <li key={r.student.id}><b className="tabular-nums">{pad2(r.student.student_no)} {r.student.name_zh}</b>：{r.items.map((i) => i.name).join("、")}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-
+    <section className="card space-y-4 p-4">
       {!locked && (
+        <div className="flex gap-1 rounded-xl bg-paper p-1" role="tablist" aria-label="老師的工具">
+          {([["progress", "進度"], ["items", "項目設定"], ["leave", "請假・期限"]] as const).map(([k, t]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={`flex-1 rounded-lg py-2 text-center font-black ${tab === k ? "bg-sheet text-ink shadow-sm" : "text-muted"}`}>{t}</button>
+          ))}
+        </div>
+      )}
+      {(locked || tab === "progress") && <MorningMatrix day={day} items={items.filter((i) => !i.moved_at)} students={students} m={m} locked={locked} />}
+      {!locked && tab === "items" && (
         <>
           <div>
             <h3 className="text-lg font-black">今天的項目</h3>
@@ -328,7 +334,10 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
               <button type="button" className="btn-primary mt-2" disabled={(!pickedItem && !typed.trim()) || m.add.isPending} onClick={addExtra}>加入</button>
             </div>
           </div>
-
+        </>
+      )}
+      {!locked && tab === "leave" && (
+        <>
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <h4 className="font-black">請假（不用打卡）</h4>
@@ -357,5 +366,74 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
         <p className="text-sm text-muted">已記到作業小管家：{day.transfer_summary.length ? day.transfer_summary.map((t) => `${t.item}（缺 ${t.missing}）`).join("、") : "沒有需要記的"}</p>
       )}
     </section>
+  );
+}
+
+const CELL_LOOK: Record<MorningCell, string> = {
+  ontime: "border-sage-soft bg-sage-soft text-sage", late: "border-late-line bg-late-soft text-late-ink",
+  todo: "border-rose bg-sheet text-rose-ink", exempt: "border-line bg-paper text-muted", leave: "border-line bg-paper text-muted/60",
+};
+const CELL_TEXT: Record<MorningCell, string> = { ontime: "✓", late: "✓", todo: "", exempt: "免", leave: "假" };
+const CELL_NAME: Record<MorningCell, string> = { ontime: "完成", late: "逾時完成", todo: "還沒交", exempt: "免打卡", leave: "請假" };
+
+/** 全班一覽表（老師選的方案 B，12/23）：一格＝一位學生的一項；點白格＝這一格免打卡，再點一次還原 */
+function MorningMatrix({ day, items, students, m, locked }: { day: MorningDay; items: MorningItem[]; students: Student[]; m: Mut; locked: boolean }) {
+  const toast = useToast();
+  const toggle = (it: MorningItem, s: Student, c: MorningCell) => {
+    if (locked || (c !== "todo" && c !== "exempt")) return;
+    m.setExempt.mutateAsync({ itemId: it.id, studentId: s.id, on: c === "todo" })
+      .then((r) => { if (isRejected(r)) toast(r.rejected); }, () => toast("沒有存到，請再按一次"));
+  };
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-lg font-black">全班一覽</h3>
+        <div className="flex flex-wrap gap-3 text-xs font-bold text-muted">
+          {(["ontime", "late", "todo", "exempt", "leave"] as const).map((c) => (
+            <span key={c} className="inline-flex items-center gap-1"><span className={`inline-block h-4 w-4 rounded border-2 ${CELL_LOOK[c]}`} />{CELL_NAME[c]}</span>
+          ))}
+        </div>
+      </div>
+      {items.length === 0 ? <p className="text-sm text-muted">今天的項目都已移到任務打卡。</p> : (
+        <div className="overflow-x-auto">
+          <table className="w-full border-separate border-spacing-0.5 text-center text-sm">
+            <thead>
+              <tr>
+                <th className="min-w-24 text-left text-xs text-muted">項目＼座號</th>
+                {students.map((s) => <th key={s.id} className="min-w-7 text-xs font-black text-muted tabular-nums" title={s.name_zh}>{pad2(s.student_no)}</th>)}
+                <th className="text-xs text-muted">完成</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((it) => {
+                const cells = students.map((s) => morningCell(day, it.id, s.id));
+                const doneN = cells.filter((c) => c === "ontime" || c === "late").length;
+                const need = cells.filter((c) => c !== "exempt" && c !== "leave").length;
+                return (
+                  <tr key={it.id}>
+                    <td className="max-w-40 truncate pr-2 text-left font-black" title={it.name}>{it.name}</td>
+                    {students.map((s, k) => {
+                      const c = cells[k];
+                      const can = !locked && (c === "todo" || c === "exempt");
+                      return (
+                        <td key={s.id} className="p-0">
+                          <button type="button" disabled={!can} onClick={() => toggle(it, s, c)}
+                            aria-label={`${it.name} ${pad2(s.student_no)} ${s.name_zh}：${CELL_NAME[c]}${can ? (c === "todo" ? "，點一下改成免打卡" : "，點一下取消免打卡") : ""}`}
+                            className={`h-8 w-full min-w-7 touch-manipulation rounded-md border-2 text-[11px] font-black ${CELL_LOOK[c]} ${can ? "active:scale-90" : "cursor-default"}`}>
+                            {CELL_TEXT[c]}
+                          </button>
+                        </td>
+                      );
+                    })}
+                    <td className="pl-1 font-bold whitespace-nowrap text-muted tabular-nums">{doneN}/{need}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!locked && items.length > 0 && <p className="mt-2 text-sm font-bold text-gold-ink">點白色格子＝那一位的那一項免打卡；再點一次還原（只改那一格）</p>}
+    </div>
   );
 }
