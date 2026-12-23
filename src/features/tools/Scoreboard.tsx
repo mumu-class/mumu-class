@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { MiniMedal } from "./MiniIcons";
 import { useClassData } from "../../lib/classData";
-import { GROUP_LABEL, SCORE_STEPS, boostedDelta, groupTotals, pad2, scoreTotals, topStudents } from "./logic/tools";
+import { GROUP_LABEL, SCORE_REASONS, SCORE_STEPS, boostedDelta, groupTotals, pad2, scoreTotals, topStudents, type ScoreLog } from "./logic/tools";
 import { useScoreMutations, useScores, useScoreSettings } from "./scoreApi";
 import { useToast } from "../../shared/Toast";
 import { buzz, chime, tick, unlock } from "./sound";
@@ -22,7 +23,8 @@ export function Scoreboard() {
   const m = useScoreMutations(cls.id);
   const log = useMemo(() => scores.data ?? [], [scores.data]);
   const sync = useScoreSettings(cls.id);
-  const { step, sign, smiles } = sync.settings;
+  const { step, sign, smiles, reason } = sync.settings;
+  const setReason = (v: string | null) => sync.set({ reason: v });
   const setStep = (v: number) => sync.set({ step: v });
   const setSign = (v: "plus" | "minus") => sync.set({ sign: v });
   const setSmiles = (v: number) => sync.set({ smiles: v });
@@ -37,7 +39,7 @@ export function Scoreboard() {
   const add = (studentId: string) => {
     unlock();
     const delta = actual;
-    m.add.mutate({ studentId, delta }, { onError: () => toast("沒有存到，請再按一次") });
+    m.add.mutate({ studentId, delta, reason }, { onError: () => toast("沒有存到，請再按一次") });
     setFlash({ id: studentId, delta, n: Date.now() });
     if (delta > 0) (step >= 50 ? chime : () => tick(true))(); else buzz();
   };
@@ -79,6 +81,7 @@ export function Scoreboard() {
           ))}
         </div>
         <Smiles n={smiles} onChange={setSmiles} />
+        <Reasons value={reason} onChange={setReason} />
         <div className="ml-auto flex flex-wrap gap-2">
           <button type="button" className="btn px-4! py-2! text-lg" disabled={!log.length} onClick={undo}>復原上一步</button>
           <button type="button" className="btn-primary px-5! py-2! text-lg" onClick={() => setPanel(panel === "summary" ? "none" : "summary")}>小計</button>
@@ -88,7 +91,7 @@ export function Scoreboard() {
       <div className="mt-2 flex flex-wrap items-center gap-3 text-base font-bold text-muted">
         {layout && <Segmented label="排列" value={view} onChange={setView} options={[{ value: "seat", label: "依座位表" }, { value: "number", label: "依座號" }]} />}
         <span>點學生就{sign === "plus" ? "加" : "扣"} {Math.abs(actual)}{sign === "plus" && smiles > 0 ? `（${step === 1 ? `笑臉 ${smiles} 個 × 5` : `${step}＋笑臉 ${smiles} 個 × 5`}）` : ""}。這節課共 {sum > 0 ? `+${sum}` : sum}</span>
-        {last && lastStudent && <span>上一步：{pad2(lastStudent.student_no)} {lastStudent.name_zh} {last.delta > 0 ? `+${last.delta}` : last.delta}</span>}
+        {last && lastStudent && <span>上一步：{pad2(lastStudent.student_no)} {lastStudent.name_zh} {last.delta > 0 ? `+${last.delta}` : last.delta}{last.reason ? `（${last.reason}）` : ""}</span>}
       </div>
 
       {panel === "reset" && (
@@ -98,7 +101,7 @@ export function Scoreboard() {
           <button type="button" className="btn-primary bg-rose-ink px-5! py-2! text-lg" disabled={m.reset.isPending} onClick={() => m.reset.mutate(undefined, { onSuccess: () => { setPanel("none"); setFlash(null); toast("已重置"); }, onError: () => toast("沒有重置成功，請再試一次") })}>確定重置</button>
         </div>
       )}
-      {panel === "summary" && <Summary pool={data.pool} totals={totals} onClose={() => setPanel("none")} />}
+      {panel === "summary" && <Summary pool={data.pool} totals={totals} log={log} onClose={() => setPanel("none")} />}
 
       <div className="mt-3 flex-1">
         {useSeat ? (
@@ -120,11 +123,14 @@ export function Scoreboard() {
   );
 }
 
-function Summary({ pool, totals, onClose }: { pool: ReturnType<typeof useToolsClass>["pool"]; totals: Map<string, number>; onClose: () => void }) {
+function Summary({ pool, totals, log, onClose }: { pool: ReturnType<typeof useToolsClass>["pool"]; totals: Map<string, number>; log: ScoreLog[]; onClose: () => void }) {
+  const recent = log.slice(-30).reverse();
+  const byReason = new Map<string, number>();
+  for (const l of log) byReason.set(l.reason || "沒寫原因", (byReason.get(l.reason || "沒寫原因") ?? 0) + l.delta);
   const top = topStudents(pool, totals, 5);
   const groups = groupTotals(pool, totals);
   const give = pool.filter((s) => (totals.get(s.id) ?? 0) !== 0);
-  const medal = (r: number) => (r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : `第${r}`);
+  const medal = (r: number) => (r <= 3 ? <MiniMedal rank={r as 1 | 2 | 3} size={30} /> : `第${r}`);
   return (
     <div className="card mt-3 grid gap-4 p-4 @4xl:grid-cols-3" role="region" aria-label="小計">
       <div>
@@ -145,6 +151,18 @@ function Summary({ pool, totals, onClose }: { pool: ReturnType<typeof useToolsCl
           <ul className="grid grid-cols-2 gap-1 text-lg font-bold">{give.map((s) => { const t = totals.get(s.id)!; return <li key={s.id} className="flex justify-between rounded-lg bg-paper px-2 py-1"><span>{pad2(s.student_no)} {s.name_zh}</span><span className={`tabular-nums ${t > 0 ? "text-sage" : "text-late-ink"}`}>{t > 0 ? `+${t}` : t}</span></li>; })}</ul>
         )}
       </div>
+      {log.length > 0 && (
+        <div className="@4xl:col-span-3">
+          <h3 className="mb-2 text-xl font-black">加分原因</h3>
+          <p className="mb-2 flex flex-wrap gap-2 text-lg font-bold">{[...byReason].map(([r, t]) => <span key={r} className="rounded-lg bg-gold-soft px-3 py-1">{r} <span className="tabular-nums">{t > 0 ? `+${t}` : t}</span></span>)}</p>
+          <ul className="grid gap-1 text-base font-bold @2xl:grid-cols-2 @4xl:grid-cols-3">
+            {recent.map((l) => { const s = pool.find((p) => p.id === l.studentId); return s ? (
+              <li key={l.id} className="flex justify-between rounded-lg bg-paper px-2 py-1"><span>{pad2(s.student_no)} {s.name_zh} <span className={l.delta > 0 ? "text-sage" : "text-late-ink"}>{l.delta > 0 ? `+${l.delta}` : l.delta}</span></span><span className="text-muted">{l.reason || ""}</span></li>
+            ) : null; })}
+          </ul>
+          {log.length > 30 && <p className="mt-1 text-sm text-muted">只列最近 30 筆</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -168,6 +186,27 @@ function Smiles({ n, onChange }: { n: number; onChange: (n: number) => void }) {
         );
       })}
       {n > 0 && <span className="ml-1 text-lg font-black text-gold-ink tabular-nums">+{n * 5} 元</span>}
+    </div>
+  );
+}
+
+/** 加分原因：上課、午睡、打工、其他（可以自己打字）；再點一次同一個就不記原因 */
+function Reasons({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  const preset = SCORE_REASONS as readonly string[];
+  const isOther = !!value && !preset.includes(value);
+  const [text, setText] = useState(isOther && value !== "其他" ? value : "");
+  useEffect(() => { if (isOther && value !== "其他") setText(value); }, [value, isOther]);
+  const chip = (on: boolean) => `rounded-xl border-2 px-3 py-1.5 text-lg font-black ${on ? "border-gold-ink bg-gold-soft text-gold-ink" : "border-line bg-sheet text-muted"}`;
+  const saveText = () => { const t = text.trim(); onChange(t ? t.slice(0, 20) : "其他"); };
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="加分原因">
+      <span className="text-base font-bold text-muted">原因</span>
+      {preset.map((r) => <button key={r} type="button" aria-pressed={value === r} className={chip(value === r)} onClick={() => onChange(value === r ? null : r)}>{r}</button>)}
+      <button type="button" aria-pressed={isOther} className={chip(isOther)} onClick={() => (isOther ? onChange(null) : saveText())}>其他</button>
+      {isOther && (
+        <input className="input w-32 py-1.5! text-base" maxLength={20} placeholder="自己打" value={text}
+          onChange={(e) => setText(e.target.value)} onBlur={saveText} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+      )}
     </div>
   );
 }

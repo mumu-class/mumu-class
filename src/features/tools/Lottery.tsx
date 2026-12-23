@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MiniGift, MiniTube, MiniWheel } from "./MiniIcons";
 import { C, INK } from "../../shared/NavIcons";
 import { GROUP_LABEL, drawGroups, drawPool, pad2, pickRandom, type PoolStudent } from "./logic/tools";
 import { drum, fanfare, tick, unlock } from "./sound";
@@ -7,22 +8,25 @@ import { LotteryIcon } from "./ToolIcons";
 import { useToolsClass } from "./useToolsClass";
 import { morningToday } from "../checkin/morningApi";
 import { usePersisted } from "./usePersisted";
+import { EMPTY_VIEW, leaveToday, useLotteryState, viewOf, type ViewState } from "./lotteryApi";
 
 type View = "wheel" | "tube" | "gift";
 type Target = "class" | "group";
 type Item = { key: string; label: string; sub: string };
 type Result = { label: string; sub: string; group?: number };
 const COLORS = [C.rose, C.gold, C.sage, C.blue, C.roseSoft, C.goldSoft, C.sageSoft, C.blueSoft];
-const DUR = { wheel: 4600, tube: 2000, gift: 1500 } as const;
+/** 自動停的時間（老師回饋 2026-12-21：轉太久 → 3 秒內自動停，轉的時候可以按「停！」） */
+const DUR = { wheel: 3000, tube: 2000, gift: 1500 } as const;
+const COOLDOWN_MS = 1000;
 
-/** 已抽過的名單存在這台 iPad 的這個分頁，換天自動清空 */
 
 /**
  * 抽籤（2026-12-20 老師需求）：直接從班級名單抽座號；可以排除已抽過、請假（轉出的學生本來就不在名單）。
  * 畫面：轉盤（全班／組別）、抽籤筒（全班／組別）、打開禮物盒（全班）。組別用座位表的組別。
  * 名單設定可以手動把學生設成：請假（今天）、已抽過、不抽（這兩種按「重新開始」都會放回）。
- * 轉盤、抽籤筒、禮物盒三種畫面各自記「已抽過」「不抽」「剛剛抽到」（老師回饋 2026-12-20，互不影響）；
- * 「請假」三種共用，只算今天，隔天自動清空。「重新開始」只清空目前這一種畫面。
+ * 轉盤、抽籤筒、禮物盒三種畫面各自記「已抽過」「不抽」「剛剛抽到」（老師回饋 2026-12-20，互不影響），
+ * 存在資料庫、所有裝置同步，保留到按「重新開始」（只清空目前這一種畫面）；「請假」三種共用，只算今天，隔天自動清空。
+ * 3 秒內自動停，轉的時候可以按「停！」立即揭曉；關掉結果後 1 秒內不能再抽（防誤觸）。
  * 抽到的結果：抽籤筒是一支籤、禮物盒是一個禮物，上面寫座號和名字；轉盤的結果放在轉盤旁邊，不蓋住轉盤。
  * 全螢幕時只留下抽籤的圖案與按鈕，設定列收起來。
  */
@@ -32,26 +36,35 @@ export function Lottery() {
   const [view, setView] = usePersisted<View>("mumu.tools.lottery.view", "wheel");
   const [target, setTarget] = usePersisted<Target>("mumu.tools.lottery.target", "class");
   const [noRepeat, setNoRepeat] = usePersisted("mumu.tools.lottery.noRepeat", true);
-  // 每種畫面各自一份（key 帶畫面名稱）；已抽過只記今天
+  // 名單狀態存在資料庫、所有裝置同步（lotteryApi）：請假三種共用、只算今天；其他每種畫面各自一份，保留到「重新開始」
   const today = morningToday();
-  const [drawnList, setDrawnList] = usePersisted<string[]>(`mumu.tools.lottery.drawn.${view}.${today}`, []);
-  const [groupList, setGroupList] = usePersisted<number[]>(`mumu.tools.lottery.groups.${view}.${today}`, []);
-  const drawn = useMemo(() => new Set(drawnList), [drawnList]);
-  const drawnGroups = useMemo(() => new Set(groupList), [groupList]);
-  const setDrawn = (f: Set<string> | ((d: Set<string>) => Set<string>)) => setDrawnList((l) => [...(typeof f === "function" ? f(new Set(l)) : f)]);
-  const setDrawnGroups = (f: Set<number> | ((d: Set<number>) => Set<number>)) => setGroupList((l) => [...(typeof f === "function" ? f(new Set(l)) : f)]);
-  const [leaveList, setLeaveList] = usePersisted<string[] | null>(`mumu.tools.lottery.leave.${morningToday()}`, null);
-  const leave = leaveList ? new Set(leaveList) : null;
-  const setLeave = (f: () => Set<string>) => setLeaveList([...f()]);
-  const [savedResult, setSavedResult] = usePersisted<Result | null>(`mumu.tools.lottery.result.${view}`, null);
-  const [phase, setPhase] = useState<"idle" | "rolling" | "result">(savedResult ? "result" : "idle");
-  const [result, setResultState] = useState<Result | null>(savedResult);
-  const setResult = (r: Result | null) => { setResultState(r); setSavedResult(r); };
+  const sync = useLotteryState(data.classId);
+  const vs = viewOf(sync.state, view);
+  const drawn = useMemo(() => new Set(vs.drawn), [vs.drawn]);
+  const drawnGroups = useMemo(() => new Set(vs.groups), [vs.groups]);
+  const skipList = vs.skip;
+  const history = vs.history;
+  const setVS = (f: (v: ViewState) => ViewState, v: View = view) =>
+    sync.update((st) => ({ ...st, views: { ...st.views, [v]: f(viewOf(st, v)) } }));
+  const setDrawn = (f: (d: Set<string>) => Set<string>) => setVS((x) => ({ ...x, drawn: [...f(new Set(x.drawn))] }));
+  const setSkipList = (f: (l: string[]) => string[]) => setVS((x) => ({ ...x, skip: f(x.skip) }));
+  const syncedLeave = leaveToday(sync.state, today);
+  const leave = syncedLeave ? new Set(syncedLeave) : null;
+  const setLeave = (f: () => Set<string>) => sync.update((st) => ({ ...st, leave: { date: today, ids: [...f()] } }));
+  // 畫面上的結果：抽到時先在這台顯示，同時存進資料庫（換畫面、重新打開都還在）
+  const [phase, setPhase] = useState<"idle" | "rolling" | "result">("idle");
+  const [result, setResultState] = useState<Result | null>(null);
+  const setResult = (r: Result | null) => { setResultState(r); setVS((x) => ({ ...x, result: r })); };
   const [winnerIdx, setWinnerIdx] = useState(-1);
-  const [history, setHistory] = usePersisted<Result[]>(`mumu.tools.lottery.history.${view}.${today}`, []);
+  // 第一次讀到資料庫時，顯示這個畫面上次的結果
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !sync.loaded) return;
+    restored.current = true;
+    if (vs.result) { setResultState(vs.result); setPhase("result"); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sync.loaded]);
   const [showSettings, setShowSettings] = useState(false);
-  // 不抽：每種畫面各自一份，換天也保留，按「重新開始」才放回
-  const [skipList, setSkipList] = usePersisted<string[]>(`mumu.tools.lottery.skip.${view}`, []);
   const [mark, setMark] = useState<"leave" | "drawn" | "skip">("leave");
   const todayLeaveSet = leave ?? data.todayLeave;
   // 抽籤時排除：請假＋不抽
@@ -72,18 +85,40 @@ export function Lottery() {
   const pending = useRef<number[]>([]);
   useEffect(() => () => pending.current.forEach(clearTimeout), []);
   const later = (f: () => void, ms: number) => { const id = window.setTimeout(f, ms); pending.current.push(id); };
+  // 轉的時候按「停！」：馬上揭曉（自動也會在 DUR 後停）
+  const finish = useRef<(() => void) | null>(null);
   const draw = () => {
-    if (phase === "rolling" || !items.length) return;
+    if (phase === "rolling" || !items.length || Date.now() < cooldownUntil) return;
     unlock();
     const idx = Math.floor(Math.random() * items.length);
     const it = items[idx];
-    setWinnerIdx(idx); setPhase("rolling"); setResult(null);
-    later(() => {
+    setWinnerIdx(idx); setPhase("rolling"); setResultState(null);
+    const v = view;
+    const done = () => {
+      if (finish.current !== done) return;
+      finish.current = null;
+      pending.current.forEach(clearTimeout); pending.current = [];
       const r: Result = t === "class" ? { label: it.label, sub: it.sub } : { label: it.label, sub: it.sub, group: Number(it.key.slice(1)) };
-      setResult(r); setPhase("result"); setHistory((h) => [r, ...h].slice(0, 30)); fanfare();
-      if (t === "class") setDrawn((d) => new Set(d).add(it.key)); else setDrawnGroups((d) => new Set(d).add(Number(it.key.slice(1))));
-    }, DUR[view]);
+      setResultState(r); setPhase("result"); fanfare();
+      setVS((x) => ({
+        ...x, result: r, history: [r, ...x.history].slice(0, 30),
+        drawn: t === "class" ? [...new Set([...x.drawn, it.key])] : x.drawn,
+        groups: t === "class" ? x.groups : [...new Set([...x.groups, Number(it.key.slice(1))])],
+      }), v);
+    };
+    finish.current = done;
+    later(done, DUR[view]);
   };
+  const stopNow = () => finish.current?.();
+  // 防誤觸：關掉結果後 1 秒內不能再抽（老師回饋 2026-12-22）
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [, setTick] = useState(0);
+  const closeResult = () => {
+    setPhase("idle"); setResult(null);
+    const until = Date.now() + COOLDOWN_MS; setCooldownUntil(until);
+    window.setTimeout(() => setTick((n) => n + 1), COOLDOWN_MS + 20);
+  };
+  const cooling = Date.now() < cooldownUntil;
 
   /** 抽到一組之後，再從這組抽一個人 */
   const drawFromGroup = (g: number) => {
@@ -93,15 +128,16 @@ export function Lottery() {
     drum(); later(drum, 180); later(drum, 360);
     later(() => {
       const r = { label: pad2(s.student_no), sub: `${GROUP_LABEL(g)}・${s.name_zh}` };
-      setResult(r); setHistory((h) => [r, ...h].slice(0, 30)); fanfare();
-      setDrawn((d) => new Set(d).add(s.id));
+      setResultState(r); fanfare();
+      setVS((x) => ({ ...x, result: r, history: [r, ...x.history].slice(0, 30), drawn: [...new Set([...x.drawn, s.id])] }));
     }, 600);
   };
 
+  // 重新開始：只清空目前這一種畫面的已抽過、不抽、剛剛抽到（請假不動）
   const resetDrawn = () => {
-    pending.current.forEach(clearTimeout); pending.current = [];
-    setDrawn(new Set()); setDrawnGroups(new Set()); setHistory([]); setResult(null); setPhase("idle"); setWinnerIdx(-1);
-    setSkipList([]);  // 不抽的也一起放回（老師回饋 2026-12-20）
+    pending.current.forEach(clearTimeout); pending.current = []; finish.current = null;
+    setResultState(null); setPhase("idle"); setWinnerIdx(-1);
+    setVS(() => ({ ...EMPTY_VIEW }));
   };
   const toggle = <T,>(set: Set<T>, v: T) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n; };
   /** 點名字：依上面選的「設定成」切換（同一個人只會有一種狀態） */
@@ -128,12 +164,11 @@ export function Lottery() {
       <HideInFull><div className="flex flex-wrap items-center gap-3">
         <Segmented label="畫面" value={view} onChange={(v) => {
           // 換畫面：停掉還在轉的；新畫面顯示它自己上次抽到的結果
-          pending.current.forEach(clearTimeout); pending.current = [];
-          let r: Result | null = null;
-          try { r = JSON.parse(sessionStorage.getItem(`mumu.tools.lottery.result.${v}`) ?? "null"); } catch { /* */ }
+          pending.current.forEach(clearTimeout); pending.current = []; finish.current = null;
+          const r = viewOf(sync.state, v).result;
           setView(v); setResultState(r); setPhase(r ? "result" : "idle"); setWinnerIdx(-1);
         }}
-          options={[{ value: "wheel", label: "🎡 轉盤" }, { value: "tube", label: "🎋 抽籤筒" }, { value: "gift", label: "🎁 禮物盒" }]} />
+          options={[{ value: "wheel", label: "轉盤", icon: <MiniWheel /> }, { value: "tube", label: "抽籤筒", icon: <MiniTube /> }, { value: "gift", label: "禮物盒", icon: <MiniGift /> }]} />
         {view !== "gift" && (hasGroups
           ? <Segmented label="抽誰" value={target} onChange={(v) => { setTarget(v); setPhase("idle"); setResult(null); }} options={[{ value: "class", label: "全班抽一人" }, { value: "group", label: "抽一組" }]} />
           : <span className="text-sm text-muted">座位表還沒有排，暫時只能全班抽</span>)}
@@ -150,9 +185,9 @@ export function Lottery() {
                 options={[{ value: "leave", label: "請假" }, { value: "drawn", label: "已抽過" }, { value: "skip", label: "不抽" }]} />
             </div>
             <p className="mt-1 text-sm text-muted">
-              {mark === "leave" ? "今天請假，不抽；早上打卡台登記請假的會自動帶入"
+              {mark === "leave" ? "今天請假，不抽（三種畫面共用，隔天自動清空）；早上打卡台登記請假的會自動帶入"
                 : mark === "drawn" ? "當作已經抽過（「不重複抽」時不會再抽到）；按「重新開始」會放回"
-                : "不抽，換天也保留；按「重新開始」會放回"}。再點一次就取消。轉出的學生不在名單。
+                : "不抽，換天也保留；按「重新開始」會放回"}。再點一次就取消。所有裝置同步；轉出的學生不在名單。
             </p>
             <div className="mt-2 flex flex-wrap gap-1">
               {data.pool.map((s) => {
@@ -190,7 +225,7 @@ export function Lottery() {
                 <div className="text-lg font-black text-muted">抽到</div>
                 <div className="font-black leading-none tabular-nums text-ink" style={{ fontSize: "clamp(72px, 12cqi, 150px)" }}>{result.label}</div>
                 <div className="text-center text-3xl font-black text-muted">{result.sub}</div>
-                <ResultButtons result={result} onGroup={drawFromGroup} onClose={() => { setPhase("idle"); setResult(null); }} />
+                <ResultButtons result={result} onGroup={drawFromGroup} onClose={closeResult} />
               </div>
             ) : <div className="hidden text-center text-lg font-bold text-muted @3xl:block">{phase === "rolling" ? "轉呀轉…" : "按「轉！」開始"}</div>}
           </div>
@@ -199,15 +234,19 @@ export function Lottery() {
           <div className="absolute inset-0 z-10 grid place-items-center bg-paper/70 backdrop-blur-[2px]" role="status" style={view === "gift" ? { animation: "tool-pop .45s .7s both" } : undefined}>
             <div className="flex flex-col items-center gap-4">
               {view === "tube" ? <StickResult result={result} /> : <GiftResult result={result} />}
-              <ResultButtons result={result} onGroup={drawFromGroup} onClose={() => { setPhase("idle"); setResult(null); }} />
+              <ResultButtons result={result} onGroup={drawFromGroup} onClose={closeResult} />
             </div>
           </div>
         )}
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
-        <button type="button" className="btn-primary px-14! py-5! text-3xl" disabled={phase === "rolling" || !items.length} onClick={draw}>
-          {!items.length ? "都抽完了" : view === "gift" ? "打開禮物盒" : view === "tube" ? "搖一搖" : "轉！"}
-        </button>
+        {phase === "rolling" ? (
+          <button type="button" className="btn-primary bg-rose-ink px-14! py-5! text-3xl" onClick={stopNow}>停！</button>
+        ) : (
+          <button type="button" className="btn-primary px-14! py-5! text-3xl" disabled={!items.length || cooling} onClick={draw}>
+            {!items.length ? "都抽完了" : cooling ? "準備中…" : view === "gift" ? "打開禮物盒" : view === "tube" ? "搖一搖" : "轉！"}
+          </button>
+        )}
       </div>
       {history.length > 0 && <p className="mt-2 text-center text-base text-muted">剛剛抽到：{history.slice(0, 10).map((h) => h.label).join("、")}</p>}
     </ToolFrame>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MiniParty } from "./MiniIcons";
 import { useClassData } from "../../lib/classData";
 import { GROUP_LABEL, buzzResult, pad2 } from "./logic/tools";
 import { BEEP_MS, beep, buzz, chime, fanfare, tick, unlock } from "./sound";
@@ -171,7 +172,7 @@ export function Buzzer() {
       <div className={`mt-3 rounded-2xl p-3 text-center font-black ${phase === "ready" ? "bg-gold-soft" : phase === "go" ? (winner ? "bg-sage-soft" : "bg-rose") : "bg-paper"}`} aria-live="assertive"
         style={{ fontSize: "clamp(32px, 6.0cqi, 64px)" }}>
         {phase === "idle" ? (mode === "teacher" ? "按「開始」，學生舉手，老師依先後點選" : "按「開始」，聽到聲音再搶！")
-          : winner ? <span className="tool-pop inline-block">🎉 {winner.label}{who === "class" ? ` ${winner.sub}` : ""} 搶到了！</span>
+          : winner ? <span className="tool-pop inline-flex items-center gap-2"><MiniParty size={40} />{winner.label}{who === "class" ? ` ${winner.sub}` : ""} 搶到了！</span>
           : phase === "ready" ? (digit !== null ? <span key={digit} className="tool-pop inline-block">{digit}<span className="ml-3 text-[0.45em] text-muted">（先按算犯規）</span></span> : "準備……")
           : mode === "teacher" ? "誰先舉手？" : "搶！"}
       </div>

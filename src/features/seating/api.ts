@@ -1,3 +1,4 @@
+import { applySeatPlan, planSeatChanges, type SeatChange, type SeatPlan } from "./logic/seatMoves";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { must, supabase } from "../../lib/supabase";
 import type { Layout, Seat } from "../../lib/types";
@@ -44,6 +45,31 @@ export function useSeatMutations(classId: string, layoutId: string | undefined) 
     onError: refresh,
   });
 
+  /**
+   * 一次改好幾個座位（拖拉、交換、整排輸入）：先清空要變動的座位（含被搬走學生原本的座位），再放上新的學生，
+   * 避免「同一個學生只能坐一個位子」的限制擋住。沒有變動的座位（含組長）不動；被搬動的學生組長標記會取消。
+   */
+  // 先用「還沒改之前」的座位算好計畫，再交給 mutation（樂觀更新會先改掉快取，不能在 mutationFn 裡才算）
+  const applyPlan = useMutation({
+    mutationFn: async (plan: SeatPlan) => {
+      if (plan.clear.length) await must(supabase.from("seat_assignments").upsert(
+        plan.clear.map((p) => ({ layout_id: layoutId, row: p.row, col: p.col, student_id: null, is_leader: false })), { onConflict: "layout_id,row,col" }));
+      if (plan.set.length) await must(supabase.from("seat_assignments").upsert(
+        plan.set.map((p) => ({ layout_id: layoutId, row: p.row, col: p.col, student_id: p.studentId, is_leader: false })), { onConflict: "layout_id,row,col" }));
+    },
+    onMutate: (plan) => patchCache((s) => applySeatPlan(s, plan, layoutId!)),
+    onError: refresh,
+    onSettled: refresh,
+  });
+  const applySeats = {
+    isPending: applyPlan.isPending,
+    mutate: (changes: SeatChange[], opts?: { onSuccess?: () => void; onError?: () => void }) => {
+      const plan = planSeatChanges(qc.getQueryData<Seat[]>(key) ?? [], changes);
+      if (!plan.clear.length && !plan.set.length) { opts?.onSuccess?.(); return; }
+      applyPlan.mutate(plan, { onSuccess: () => opts?.onSuccess?.(), onError: () => opts?.onError?.() });
+    },
+  };
+
   /** 整張座位表換成新的安排（隨機排座位、全部清空） */
   const replaceAll = useMutation({
     mutationFn: async (seats: { row: number; col: number; student_id: string | null }[]) => {
@@ -79,5 +105,6 @@ export function useSeatMutations(classId: string, layoutId: string | undefined) 
     onSettled: () => qc.invalidateQueries({ queryKey: ["layouts", classId] }),
   });
 
-  return { setSeat, setLeader, replaceAll, saveAs, makeCurrent, createFirst };
+  return {
+    applySeats, setSeat, setLeader, replaceAll, saveAs, makeCurrent, createFirst };
 }

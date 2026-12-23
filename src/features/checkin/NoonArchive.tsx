@@ -8,7 +8,7 @@ import { isRejected } from "./api";
 import { useClassroom } from "./classroom";
 import { useXlsxExport } from "./exportXlsx";
 import { noonDailyRows } from "./logic/exportRows";
-import { fmtRate } from "./logic/noon";
+import { awayLabel, fmtRate } from "./logic/noon";
 import { fmtDateTime, fmtTime, taipeiToday } from "./logic/time";
 import { useNoonArchiveCatchup, useNoonDay, useNoonDays, useNoonSetLeave } from "./noonApi";
 
@@ -27,7 +27,7 @@ export function NoonArchive() {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <p className="text-sm text-muted">每天 17:00 保留最終結果，隔天使用新的固定任務。封存後打卡不能再改，只有請假可以補標。</p>
+        <p className="text-sm text-muted">每天 17:00 保留最終結果，隔天使用新的固定任務。封存後打卡不能再改，只有「中午不在」可以補標。</p>
         <button type="button" className="btn ml-auto" disabled={!days.data?.length || exporter.busy}
           onClick={() => exporter.run(`中午每日統計_${taipeiToday()}.xlsx`, () => [noonDailyRows(days.data ?? [])])}>匯出 Excel</button>
       </div>
@@ -52,11 +52,11 @@ function DayCard({ day, canTeach, open, onToggle }: { day: NoonDayRow; canTeach:
           <h2 className="text-xl font-black">{day.date} 中午任務紀錄</h2>
           <p className="mt-1 text-muted">
             {o.students - o.leave_students} 位學生・{o.items} 項任務・準時 {fmtRate(o.ontime, o.total)}・<span className="text-late-ink">逾時 {fmtRate(o.late, o.total)}</span>
-            {o.leave_students > 0 && `・請假 ${o.leave_students} 位`}
+            {o.leave_students > 0 && `・不在 ${o.leave_students} 位`}
           </p>
         </div>
         <span className="ml-auto flex gap-2">
-          {canTeach && <button type="button" className="btn" aria-expanded={open} onClick={onToggle}>{open ? "收起" : "修改請假"}</button>}
+          {canTeach && <button type="button" className="btn" aria-expanded={open} onClick={onToggle}>{open ? "收起" : "修改中午不在"}</button>}
           <Link className="btn" to={`/checkin/noon/summary?date=${day.date}`}>查看每日結算</Link>
         </span>
       </div>
@@ -86,7 +86,7 @@ function LeaveEditor({ date }: { date: string }) {
   function toggle(studentId: string, name: string, onLeave: boolean) {
     setBusy(studentId);
     setLeave.mutate({ date, studentId, onLeave }, {
-      onSuccess: (r) => toast(isRejected(r) ? r.rejected : `${name} ${onLeave ? "已標為請假" : "已取消請假"}`),
+      onSuccess: (r) => toast(isRejected(r) ? r.rejected : `${name} ${onLeave ? "已標為中午不在" : "已取消中午不在"}`),
       onError: () => toast("儲存失敗，請再試一次"),
       onSettled: () => setBusy(null),
     });
@@ -94,13 +94,13 @@ function LeaveEditor({ date }: { date: string }) {
 
   return (
     <div className="mt-3 border-t border-line pt-3">
-      <p className="mb-2 text-sm text-muted">點名字切換這天的請假，切換後會重算這一天的最終結果。</p>
+      <p className="mb-2 text-sm text-muted">點名字切換這天的「中午不在」（免打卡），切換後會重算這一天的最終結果。</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {students.map((s) => (
           <button key={s.student_id} type="button" aria-pressed={s.on_leave} disabled={busy === s.student_id}
             className={`btn justify-start ${s.on_leave ? "bg-line" : ""}`}
             onClick={() => toggle(s.student_id, s.name_zh, !s.on_leave)}>
-            <span className="tabular-nums text-muted">{s.student_no}</span> {s.name_zh}{s.on_leave && <span className="ml-auto text-sm text-muted">假</span>}
+            <span className="tabular-nums text-muted">{s.student_no}</span> {s.name_zh}{s.on_leave && <span className="ml-auto text-sm text-muted">{awayLabel(s)}</span>}
           </button>
         ))}
       </div>

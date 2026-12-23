@@ -23,8 +23,9 @@ PR #22 新增 `score_settings`，也有把它加進兩份備份清單，但只�
 
 ## 修正
 
-1. `scripts/backup.mjs` 的 `KEYS` 與 `src/features/roster/SettingsPage.tsx` 的 `BACKUP_KEYS` 都加上 `score_settings: ["class_id"]`。
-2. 新增 `src/lib/backupTables.test.ts`：讀取所有 migration，檢查每張表都在兩份備份清單裡，而且排序鍵等於主鍵。漏加表或漏設排序鍵，`npm test` 和 CI 就會失敗。
+1. PR #25 在 `scripts/backup.mjs` 的 `KEYS` 加上 `score_settings: ["class_id"]`，夜間備份恢復正常。
+2. PR #24 修正 `src/features/roster/SettingsPage.tsx`：補上 `score_settings` 的排序鍵，以及 #25 新增、但手動備份漏列的 `lottery_states`。
+3. PR #24 新增 `src/lib/backupTables.test.ts`：讀取所有 migration，檢查每張表都在兩份備份清單裡，而且排序鍵等於主鍵。漏加表或漏設排序鍵，`npm test` 和 CI 就會失敗。
 
 ## 新增資料表時怎麼做
 

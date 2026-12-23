@@ -27,8 +27,8 @@ export function useToolsClass() {
     const seatNames: Record<number, string> = {};
     for (const s of students) if (s.name_en && s.name_en.trim()) seatNames[s.student_no] = s.name_en.trim().slice(0, 30);
     return {
-      students, pool, seatNames, layout: layout ?? null, seats: seats.data ?? [], seatOf, todayLeave,
+      classId: cls.id, students, pool, seatNames, layout: layout ?? null, seats: seats.data ?? [], seatOf, todayLeave,
       loading: layouts.isLoading || (!!layout && seats.isLoading),
     };
-  }, [students, layout, seats.data, seats.isLoading, layouts.isLoading, morning.data]);
+  }, [cls.id, students, layout, seats.data, seats.isLoading, layouts.isLoading, morning.data]);
 }

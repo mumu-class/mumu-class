@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { MiniBell, MiniBellOff } from "./MiniIcons";
 import { Link } from "react-router-dom";
 import { unlock, useSoundOn } from "./sound";
 
@@ -53,7 +54,7 @@ export function ToolFrame({ title, icon, children, actions }: { title: string; i
         <h1 className="flex items-center gap-2 text-2xl font-black">{icon}{title}</h1>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <FullContext.Provider value={full}>{actions}</FullContext.Provider>
-          <button type="button" className={`${sound ? "chip-on" : "chip"} px-3! py-2!`} aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? "🔔 音效開" : "🔕 音效關"}</button>
+          <button type="button" className={`${sound ? "chip-on" : "chip"} px-3! py-2!`} aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? <span className="inline-flex items-center gap-1"><MiniBell size={20} />音效開</span> : <span className="inline-flex items-center gap-1"><MiniBellOff size={20} />音效關</span>}</button>
           <button type="button" className="chip px-3! py-2!" onClick={toggleFull}>{full ? "結束全螢幕" : "全螢幕"}</button>
         </div>
       </div>
@@ -63,12 +64,12 @@ export function ToolFrame({ title, icon, children, actions }: { title: string; i
 }
 
 /** 大的切換鈕列（模式、畫面選擇） */
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; icon?: ReactNode }[]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="inline-flex flex-wrap gap-1 rounded-xl bg-sage-soft/60 p-1" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
-          className={`rounded-lg px-4 py-2 text-base font-bold transition ${value === o.value ? "bg-sheet text-sage shadow-sm" : "text-muted hover:text-ink"}`}>{o.label}</button>
+          className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-base font-bold transition ${value === o.value ? "bg-sheet text-sage shadow-sm" : "text-muted hover:text-ink"}`}>{o.icon}{o.label}</button>
       ))}
     </div>
   );

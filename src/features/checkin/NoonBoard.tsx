@@ -22,8 +22,10 @@ import {
 const MODES: { mode: NoonMode; label: string; hint: string }[] = [
   { mode: "tap", label: "打卡", hint: "" },
   { mode: "fill", label: "補登", hint: "點未完成的名字＝老師補登（算逾時）" },
-  { mode: "leave", label: "請假", hint: "點名字＝切換整天請假" },
+  { mode: "leave", label: "中午不在", hint: "選原因，點名字＝切換中午不在（免打卡）" },
 ];
+/** 中午不在的原因（老師需求 2026-12-22）；全天請假由早上打卡台自動帶入，不在這裡選 */
+const AWAY_REASONS = ["社團", "外務", "請假"] as const;
 
 type LastAction = { eventId: number; templateId: string; studentId: string; label: string };
 type TapOpts = { confirmed?: boolean; onEvent?: (eventId: number) => void };
@@ -49,6 +51,7 @@ export function NoonBoard() {
   const setDone = useNoonSetDone(cls.id, date);
   const fill = useNoonTeacherFill(cls.id, date);
   const setLeave = useNoonSetLeave(cls.id);
+  const [awayReason, setAwayReason] = useState<string | null>("社團");
   const settle = useNoonSettle(cls.id, date);
   const undo = useNoonUndo(cls.id, date);
   const { canTeach } = useClassroom();
@@ -95,7 +98,7 @@ export function NoonBoard() {
       if (r.event_id) { setLast({ eventId: r.event_id, ...ids, label: `${s.name_zh} ${item.name}` }); opts.onEvent?.(r.event_id); }
     };
     if (effMode === "leave") {
-      setLeave.mutate({ date, studentId: s.student_id, onLeave: !s.on_leave }, {
+      setLeave.mutate({ date, studentId: s.student_id, onLeave: !s.on_leave, reason: awayReason }, {
         onSuccess: (r) => { if (isRejected(r)) toast(r.rejected); },
       });
       return;
@@ -172,6 +175,16 @@ export function NoonBoard() {
           <Link to="/checkin/noon/summary" className={`btn px-3! py-1! text-sm ${canTeach ? "" : "ml-auto"}`}>查看當日結算</Link>
         )}
       </div>
+      {canTeach && effMode === "leave" && (
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-sm" role="group" aria-label="中午不在的原因">
+          <span className="font-bold text-muted">原因</span>
+          {AWAY_REASONS.map((r) => (
+            <button key={r} type="button" aria-pressed={awayReason === r} className={`${awayReason === r ? "chip-on" : "chip"} px-2.5! py-1!`} onClick={() => setAwayReason(r)}>{r}</button>
+          ))}
+          <button type="button" aria-pressed={awayReason === null} className={`${awayReason === null ? "chip-on" : "chip"} px-2.5! py-1!`} onClick={() => setAwayReason(null)}>不寫原因</button>
+          <span className="text-xs text-muted">早上打卡台登記全天請假的，這裡會自動標「全天請假」</span>
+        </div>
+      )}
       {locked && (
         <p role="status" className="mb-1.5 text-sm font-bold text-late-ink">
           {archived ? "今天已於 17:00 封存・以下為唯讀紀錄" : "已過 17:00，等待封存・以下為唯讀紀錄"}
@@ -227,7 +240,8 @@ function Legend() {
       <span><span className={`${box} border-sage-soft bg-sage-soft text-sage`}>✓</span>準時</span>
       <span><span className={`${box} border-late-line bg-late-soft text-late-ink`}>逾</span>逾時</span>
       <span><span className={`${box} border-line bg-sheet`}>&nbsp;</span>未完成</span>
-      <span><span className={`${box} border-line bg-paper`}>假</span>請假</span>
+      <span><span className={`${box} border-line bg-paper`}>假</span>全天請假</span>
+      <span><span className={`${box} border-line bg-paper`}>外</span>中午不在</span>
     </div>
   );
 }

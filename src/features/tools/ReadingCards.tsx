@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MiniPhone, MiniScreen } from "./MiniIcons";
 import { useClassData } from "../../lib/classData";
 import { READ_CARDS, cardsSentence, pickRandom, type ReadCard } from "./logic/tools";
 import { chime, drum, fanfare } from "./sound";
@@ -37,7 +38,7 @@ export function ReadingCards() {
     <ToolFrame title="大風吹朗讀卡" icon={<CardsIcon size={34} />}>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented label="這台裝置" value={role} onChange={setRole}
-          options={[{ value: "normal", label: "在這台點選" }, { value: "screen", label: "📺 投影畫面" }, { value: "remote", label: "📱 遙控器" }]} />
+          options={[{ value: "normal", label: "在這台點選" }, { value: "screen", label: "投影畫面", icon: <MiniScreen /> }, { value: "remote", label: "遙控器", icon: <MiniPhone /> }]} />
         {role === "remote" && <span className={`text-sm font-bold ${remote.status === "error" ? "text-rose-ink" : "text-muted"}`}>
           {remote.status === "error" ? "連線不穩，請再點一次" : "投影的 iPad 選「投影畫面」，這裡點的卡片會出現在 iPad 上"}</span>}
       </div>
@@ -137,7 +138,7 @@ function ScreenView({ row, offline, onExit }: { row: { state: CardsRoomState; ve
   return (
     <div className="@container fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-paper p-8 text-center">
       <Stage st={st} big />
-      {row === null && <p className="text-xl font-bold text-muted">請用手機打開 MuMu → 課堂工具箱 → 大風吹朗讀卡 → 選「📱 遙控器」</p>}
+      {row === null && <p className="text-xl font-bold text-muted">請用手機打開 MuMu → 課堂工具箱 → 大風吹朗讀卡 → 選「遙控器」</p>}
       {offline && <p className="text-base font-bold text-rose-ink">連線不穩，正在重新連線…</p>}
       <button type="button" className="absolute right-3 top-3 rounded-full px-3 py-1 text-sm font-bold text-muted/60 hover:text-ink" onClick={onExit}>離開投影畫面</button>
     </div>

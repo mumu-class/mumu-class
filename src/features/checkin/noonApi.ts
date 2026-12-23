@@ -14,7 +14,7 @@ const ITEM_COLS = "id,class_id,name,deadline,sort_order,archived_at";
 const DAY_COLS = "id,class_id,date,status,settled_at,settled_version,settled_summary,scheduled_archive_at,archived_at,archived_by,final_summary,revised_at";
 const DAY_WITH_ROWS = `${DAY_COLS},`
   + "noon_day_items(id,day_id,template_id,name,deadline,sort_order),"
-  + "noon_day_students(day_id,student_id,student_no,name_zh,on_leave,removed_at),"
+  + "noon_day_students(day_id,student_id,student_no,name_zh,on_leave,removed_at,leave_reason),"
   + "noon_marks(day_item_id,student_id,day_id,result,done_at,source)";
 
 export const noonKeys = {
@@ -216,13 +216,16 @@ export function useNoonTeacherFill(classId: string, date: string) {
   });
 }
 
-/** 切換某一天的請假（整天為單位）。封存後也可以用，伺服器會重算 final_summary，所以那種情況要重讀 */
+/**
+ * 切換某一天的「中午不在」（免打卡，可帶原因；不是全天請假）。封存後也可以用，伺服器會重算 final_summary，所以那種情況要重讀。
+ * 早上打卡台的全天請假，伺服器會自動標成中午不在（原因：全天請假）。
+ */
 export function useNoonSetLeave(classId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { date: string; studentId: string; onLeave: boolean }) =>
-      callRpc<NoonLeaveResult>("noon_set_leave", {
-        p_class_id: classId, p_date: v.date, p_student_id: v.studentId, p_on_leave: v.onLeave,
+    mutationFn: (v: { date: string; studentId: string; onLeave: boolean; reason?: string | null }) =>
+      callRpc<NoonLeaveResult>("noon_set_away", {
+        p_class_id: classId, p_date: v.date, p_student_id: v.studentId, p_on: v.onLeave, p_reason: v.reason ?? null,
       }),
     onSuccess: (r, v) => {
       const key = noonKeys.day(classId, v.date);
@@ -233,7 +236,7 @@ export function useNoonSetLeave(classId: string) {
         return;
       }
       qc.setQueryData<NoonDay | null>(key, (d) => d && {
-        ...d, noon_day_students: d.noon_day_students.map((s) => (s.student_id === v.studentId ? { ...s, on_leave: r.on_leave } : s)),
+        ...d, noon_day_students: d.noon_day_students.map((s) => (s.student_id === v.studentId ? { ...s, on_leave: r.on_leave, leave_reason: r.leave_reason ?? null } : s)),
       });
       if (day!.status === "archived") {
         qc.invalidateQueries({ queryKey: key });

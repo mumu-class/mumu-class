@@ -1,5 +1,5 @@
 import type { NoonSummaryItem } from "../../lib/types";
-import type { NoonMarkState, NoonViewItem, NoonViewStudent } from "./logic/noon";
+import { awayLabel, type NoonMarkState, type NoonViewItem, type NoonViewStudent } from "./logic/noon";
 
 export type NoonMode = "tap" | "fill" | "leave";
 
@@ -39,7 +39,7 @@ export function NoonRow({ item, students, mark, counts, mode, locked, onTap }: {
 
 const STATUS_TEXT = { ontime: "準時", late: "逾時", pending: "未完成" } as const;
 
-/** 姓名按鈕：高 32pt、單點。準時綠底＋✓、逾時橘底＋「逾」、未完成白、請假灰＋「假」；符號放右上角，不佔姓名的寬度 */
+/** 姓名按鈕：高 32pt、單點。準時綠底＋✓、逾時橘底＋「逾」、未完成白、全天請假灰＋「假」、中午不在灰＋「外」；符號放右上角，不佔姓名的寬度 */
 function NameButton({ student, mark, mode, onTap }: {
   student: NoonViewStudent; mark: NoonMarkState; mode: NoonMode; onTap?: () => void;
 }) {
@@ -47,8 +47,8 @@ function NameButton({ student, mark, mode, onTap }: {
   const look = leave ? "border-line bg-paper text-muted"
     : mark.result === "ontime" ? "border-sage-soft bg-sage-soft text-sage"
     : mark.result === "late" ? "border-late-line bg-late-soft text-late-ink" : "border-line bg-sheet";
-  const symbol = leave ? "假" : mark.result === "ontime" ? "✓" : mark.result === "late" ? "逾" : null;
-  const status = leave ? "請假" : STATUS_TEXT[mark.result];
+  const symbol = leave ? (student.leave_reason === "全天請假" ? "假" : "外") : mark.result === "ontime" ? "✓" : mark.result === "late" ? "逾" : null;
+  const status = leave ? awayLabel(student) : STATUS_TEXT[mark.result];
   return (
     <button type="button" disabled={!onTap} onClick={onTap}
       aria-pressed={mode === "leave" ? leave : mark.result !== "pending"}
