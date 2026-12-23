@@ -24,7 +24,7 @@ const KEYS = {
   score_settings: ["class_id"], lottery_states: ["class_id"], tool_prefs: ["class_id"], morning_exempts: ["item_id", "student_id"],
 };
 // 新表要先套用 migration 才存在：還沒建立的表略過（其他錯誤照樣停下來）
-const OPTIONAL = new Set(["tool_prefs", "morning_exempts"]);
+const OPTIONAL = new Set([]);
 
 const out = { exported_at: new Date().toISOString() };
 for (const t of TABLES) {
