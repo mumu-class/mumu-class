@@ -3,6 +3,15 @@ on:
   schedule:
     - cron: "0 19 * * *" # 台灣時間每天 03:00
   workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: "測試用：模擬失敗，確認通知有發出（不會匯出資料）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
 
 jobs:
   backup:
@@ -17,7 +26,11 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
-        run: node scripts/backup.mjs > backup.json
+          SIMULATE: ${{ inputs.simulate_failure }}
+        run: |
+          set -o pipefail
+          if [ "$SIMULATE" = "true" ]; then echo "模擬失敗：測試通知是否發出" | tee backup.log >&2; exit 1; fi
+          node scripts/backup.mjs > backup.json 2> >(tee backup.log >&2)
       - name: 加密（age 公鑰）
         env:
           AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
@@ -30,3 +43,28 @@ jobs:
           name: mumu-backup-${{ github.run_id }}
           path: backup-*.json.age
           retention-days: 90
+
+      # 失敗時開一張 issue 通知老師（GitHub 會寄信給 repo 擁有者），附上錯誤訊息；同一天只開一張
+      - name: 失敗通知
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          day=$(TZ=Asia/Taipei date +%F)
+          title="夜間備份失敗 ${day}"
+          [ "${{ inputs.simulate_failure }}" = "true" ] && title="【測試】${title}"
+          {
+            echo "台灣時間 $(TZ=Asia/Taipei date '+%F %H:%M') 的備份失敗，這次沒有產出備份檔。"
+            echo
+            echo "執行紀錄：${RUN_URL}"
+            echo
+            echo "錯誤訊息（最後 20 行）："
+            echo '```'
+            tail -n 20 backup.log 2>/dev/null || echo "（匯出前就失敗，請看執行紀錄）"
+            echo '```'
+            echo
+            echo "常見原因：新資料表沒加進 scripts/backup.mjs 的 TABLES／KEYS（見 CLAUDE.md）。"
+          } > body.md
+          num=$(gh issue list --state open --search "\"${title}\" in:title" --json number -q '.[0].number')
+          if [ -n "$num" ]; then gh issue comment "$num" --body-file body.md; else gh issue create --title "$title" --body-file body.md; fi
