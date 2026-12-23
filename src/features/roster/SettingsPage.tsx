@@ -142,8 +142,8 @@ const BACKUP_TABLES = ["classes", "students", "homework_items", "homework_assign
   "seating_layouts", "seat_assignments", "semesters", "semester_off_days", "planner_columns", "planner_entries",
   "checkin_settings", "checkin_batches", "checkin_tasks", "checkin_task_marks", "checkin_events",
   "noon_items", "noon_days", "noon_day_items", "noon_day_students", "noon_marks",
-  "morning_days", "morning_items", "morning_marks", "morning_leaves", "board_states",
-  "score_events", "score_settings", "class_rooms", "room_events",
+  "morning_days", "morning_items", "morning_marks", "morning_leaves", "morning_exempts", "board_states",
+  "score_events", "score_settings", "lottery_states", "tool_prefs", "class_rooms", "room_events",
   "student_log_batches", "student_logs", "student_log_shortcuts"];
 /** 分頁要依唯一鍵排序；沒列出的表用 id */
 const BACKUP_KEYS: Record<string, string[]> = {
@@ -151,6 +151,7 @@ const BACKUP_KEYS: Record<string, string[]> = {
   checkin_settings: ["class_id"], checkin_task_marks: ["task_id", "student_id"],
   noon_day_students: ["day_id", "student_id"], noon_marks: ["day_item_id", "student_id"],
   morning_marks: ["item_id", "student_id"], morning_leaves: ["day_id", "student_id"], board_states: ["class_id"],
+  morning_exempts: ["item_id", "student_id"], score_settings: ["class_id"], lottery_states: ["class_id"], tool_prefs: ["class_id"],
 };
 
 function BackupSection() {

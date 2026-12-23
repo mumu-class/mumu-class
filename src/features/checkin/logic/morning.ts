@@ -22,7 +22,20 @@ export type MorningDay = {
   id: string; class_id: string; date: string; status: "open" | "archived";
   transferred_at: string | null; transfer_summary: { item: string; missing: number }[] | null;
   morning_items: MorningItem[]; morning_marks: MorningMark[]; morning_leaves: { student_id: string }[];
+  /** 某一項某位學生免打卡（12/23）；舊資料沒有 */
+  morning_exempts?: { item_id: string; student_id: string }[];
 };
+
+/** 每一格的狀態（老師的全班一覽表用） */
+export type MorningCell = "ontime" | "late" | "exempt" | "leave" | "todo";
+export function morningCell(day: MorningDay, itemId: string, studentId: string): MorningCell {
+  const mk = day.morning_marks.find((m) => m.item_id === itemId && m.student_id === studentId);
+  if (mk) return mk.result;
+  if (day.morning_leaves.some((l) => l.student_id === studentId)) return "leave";
+  if ((day.morning_exempts ?? []).some((e) => e.item_id === itemId && e.student_id === studentId)) return "exempt";
+  return "todo";
+}
+export const exemptKeys = (day: MorningDay) => new Set((day.morning_exempts ?? []).map((e) => `${e.item_id}|${e.student_id}`));
 export type NewMorningItem = { kind: MorningKind; name: string; detail?: string; homework_item_id?: string | null };
 
 /** 建立當天時的固定三項。小白板缺件和聯絡簿一樣用 submit（固定項目；資料庫只分 bag／submit／extra），排在聯絡簿後面 */
@@ -44,7 +57,7 @@ export function sortItems(items: MorningItem[]): MorningItem[] {
 
 /** 每位學生還沒完成的項目（請假、轉出的不列） */
 export function morningMissing(day: MorningDay, students: { id: string; student_no: number; name_zh: string }[], itemIds?: Set<string>) {
-  const done = new Set(day.morning_marks.map((m) => `${m.item_id}|${m.student_id}`));
+  const done = new Set([...day.morning_marks.map((m) => `${m.item_id}|${m.student_id}`), ...exemptKeys(day)]);
   const leave = new Set(day.morning_leaves.map((l) => l.student_id));
   const items = sortItems(day.morning_items).filter((i) => !itemIds || itemIds.has(i.id));
   return students.filter((s) => !leave.has(s.id)).map((s) => ({
