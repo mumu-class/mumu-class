@@ -2,6 +2,7 @@ import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Bell,Clock3,Timer,Check,Sun,Users} from 'lucide-react';
 import {activeSchedule,autoCountdownStatus,examDays,examForNow,DEFAULT_TIMER_SECONDS,ongoingSchedule,scheduleLayout,displayDuration,remainingSeconds,taipeiClock,taipeiDate,type Board,type TimerState,type ScheduleItem} from './logic/board';
 import ExamScreen from './ExamScreen';
+import type {NoticeList} from './retention';
 export type WaitingList = {status:'unlinked'|'loading'|'ready'|'none'|'error';seats:number[];/** 勾選模式的說明，例：依勾選的 3 項 */rule?:string;emptyText?:string;/** 留班要補的項目與人數（老師回饋 2026-12-21：列在名單下面），只列還有人沒完成的 */items?:{label:string;missing:number}[]};
 /**
  * 任務字級自動填滿：從最大字級開始，逐步縮小到整份清單剛好放得下（不捲動、不翻頁）。
@@ -39,6 +40,14 @@ function useFitTaskSize(count:number,deps:unknown[]){
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[count,...deps]);
  return {ref,...fit};
+}
+/** 缺件公告（12/30）：看板下方一條，每一項列出缺交的座號（和留班名單一樣只寫座號） */
+function NoticeStrip({data}:{data:NoticeList}){
+ if(data.status==='off')return null;
+ return <section className="notice-strip" aria-label="缺件公告"><h2><Bell aria-hidden="true"/>缺件公告</h2><div className="notice-rows">
+  {data.status==='loading'?<span className="notice-muted">讀取中…</span>:data.status==='error'?<span className="notice-muted">暫時讀不到，稍後會自動更新</span>:data.rows.length===0?<span className="notice-muted">勾選的項目都已結束</span>:
+   data.rows.map(r=><span key={r.id} className="notice-row"><b>{r.label}</b>{r.seats.length?r.seats.map(n=><i key={n}>{String(n).padStart(2,'0')}</i>):<em><Check aria-hidden="true"/>全員完成</em>}</span>)}
+ </div></section>;
 }
 function WaitingPanel({data}:{data:WaitingList}){
  return <section className="waiting-card"><div className="card-heading"><h2><Users/>留班名單</h2></div><p className="waiting-description">{data.rule?`${data.rule}，任一項未完成`:'一般任務尚未全部打卡'}</p>{data.status==='ready'?data.seats.length?<div className="seat-grid">{[...new Set(data.seats)].sort((a,b)=>a-b).map(n=><span key={n}>{String(n).padStart(2,'0')}</span>)}</div>:<div className="waiting-empty">全員完成</div>:<div className="waiting-unlinked"><Users/><strong>{data.status==='unlinked'?'尚未連結打卡牆':data.status==='loading'?'正在讀取名單':data.status==='none'?(data.emptyText??'目前沒有一般任務'):'暫時無法讀取名單'}</strong><span>{data.status==='unlinked'?'連結完成後，自動顯示座號':data.status==='none'?(data.rule?'在看板編輯「留班名單」重新勾選':'任務打卡新增任務後，會自動列出座號'):'請稍後再確認'}</span></div>}{data.status==='ready'&&data.items?.length?<p className="waiting-rule waiting-items">要補：{data.items.map(i=>i.label).join('、')}</p>:<p className="waiting-rule">{data.rule?'只看老師勾選的項目':'不含午間打卡'}</p>}</section>;
@@ -79,7 +88,7 @@ function ScheduleList({layout,renderRow}:{layout:{row:ScheduleItem;depth:number}
   <div className="schedule-col">{colB.map(x=>renderRow(x.row))}</div>
  </div>;
 }
-export default function BoardScreen({board,timer,now,onEdit,previewTime,previewDay,className,onTimerTap,waitingList={status:'unlinked',seats:[]}}:{board:Board;timer:TimerState;now:number;onEdit?:()=>void;previewTime?:string;previewDay?:string;className:string;onTimerTap?:()=>void;waitingList?:WaitingList}){
+export default function BoardScreen({board,timer,now,onEdit,previewTime,previewDay,className,onTimerTap,waitingList={status:'unlinked',seats:[]},notice={status:'off',rows:[]}}:{board:Board;timer:TimerState;now:number;onEdit?:()=>void;previewTime?:string;previewDay?:string;className:string;onTimerTap?:()=>void;waitingList?:WaitingList;notice?:NoticeList}){
  const isExam=board.kind==='exam';const isBreak=board.kind==='break';
  const dateBase=taipeiDate(now);
  const trialNow=previewTime?Date.parse(`${isExam?dateBase:taipeiDate(now)}T${previewTime}:00+08:00`):now;
@@ -118,6 +127,7 @@ export default function BoardScreen({board,timer,now,onEdit,previewTime,previewD
      return <section className={`timer-card ${sec===0?'finished glow':''} ${onTimerTap?'timer-tap':''}`} {...tap}><div className="timer-heading"><Timer/><span>{sec===0?'時間到囉':!idle&&timer.running?'倒數計時':idle||(!timer.endAt&&sec===total)?'準備倒數':'倒數已暫停'}</span></div><div className="timer-digits">{displayDuration(sec)}</div><div className="timer-progress"><i style={{width:`${Math.min(100,sec/total*100)}%`}}/></div><div className="timer-caption">{sec===0?'把手邊的事情收個尾。':timer.label}</div>{onTimerTap&&<div className="timer-tap-hint">{sec===0?'點一下重設':!idle&&timer.running?'點一下暫停':'點一下開始'}</div>}</section>;})()}
    </aside>}
   </div>}
+  {!isExam&&<NoticeStrip data={notice}/>}
   {board.note&&<footer className="screen-note"><Bell/><span>{board.note}</span></footer>}
  </div></div>;
 }

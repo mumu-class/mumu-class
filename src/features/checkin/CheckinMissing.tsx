@@ -5,7 +5,8 @@ import { Empty, ErrorBox, Loading } from "../../shared/ui";
 import { useBatches, useBatchTasks, useOpenTasks } from "./api";
 import { useXlsxExport } from "./exportXlsx";
 import { missingRows } from "./logic/exportRows";
-import { matchStudent, missingByStudent, withLiveNames } from "./logic/stats";
+import { matchStudent, missingByStudent, visibleMarks, withLiveNames } from "./logic/stats";
+import { MissingViews } from "./MissingViews";
 import { taipeiToday } from "./logic/time";
 
 /** 缺交總覽：範圍是進行中或某一次封存；網址 ?batch=…&task=… 讓打卡台與封存紀錄可以直接帶篩選過來 */
@@ -15,6 +16,7 @@ export function CheckinMissing() {
   const batchId = params.get("batch") ?? "";
   const taskId = params.get("task") ?? "";
   const [search, setSearch] = useState("");
+  const [view, setView] = useState<"student" | "item">("student");
   const open = useOpenTasks(cls.id);
   const batch = useBatchTasks(batchId || null);
   const batches = useBatches(cls.id);
@@ -45,12 +47,22 @@ export function CheckinMissing() {
         <input aria-label="搜尋座號或姓名" className="input" placeholder="搜尋座號或姓名" value={search}
           onChange={(e) => setSearch(e.target.value)} />
       </div>
+      <div className="mb-3 flex gap-2">
+        <button type="button" className={view === "student" ? "chip-on" : "chip"} aria-pressed={view === "student"} onClick={() => setView("student")}>依學生</button>
+        <button type="button" className={view === "item" ? "chip-on" : "chip"} aria-pressed={view === "item"} onClick={() => setView("item")}>依項目</button>
+      </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <p className="text-sm text-muted">{tasks.length} 項任務・{rows.length} 位學生有未完成任務（免交、已轉出不算）</p>
         <button type="button" className="btn ml-auto" disabled={rows.length === 0 || exporter.busy}
           onClick={() => exporter.run(`缺交清單_${taipeiToday()}.xlsx`, () => [missingRows(rows, source)])}>匯出 Excel</button>
       </div>
-      {tasks.length === 0 ? (
+      {view === "item" && tasks.length > 0 ? (
+        <MissingViews fixedView="item" emptyText="" items={tasks.map((t) => ({
+          id: t.id, label: t.name,
+          missing: visibleMarks(t).filter((m) => m.state === "pending" && matchStudent(search, m.student_no, m.name_zh))
+            .sort((a, b) => a.student_no - b.student_no).map((m) => ({ id: m.student_id, student_no: m.student_no, name_zh: m.name_zh })),
+        }))} />
+      ) : tasks.length === 0 ? (
         <Empty>{batchId ? "這次封存沒有符合的任務。" : "目前沒有進行中的任務。"}</Empty>
       ) : rows.length === 0 ? (
         <div className="rounded-xl bg-sage-soft p-8 text-center text-2xl font-black text-sage">✓ 全部完成</div>

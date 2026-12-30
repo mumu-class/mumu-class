@@ -58,7 +58,11 @@ export function JoinPage() {
     <div className="flex min-h-dvh select-none flex-col bg-paper p-4" style={{ touchAction: "manipulation" }}>
       {header}
       {room.kind === "buzz" ? <BuzzGuest guest={guest} state={room.state} seat={seat!} device={device} /> : <CloudGuest guest={guest} state={room.state} seat={seat!} device={device} />}
-      <button type="button" className="mx-auto mt-6 text-sm font-bold text-muted underline" onClick={() => choose(null)}>不是 {pad2(seat!)} 號{names[seat!] ? ` ${names[seat!]}` : ""}？重新選座號</button>
+      {/* 12/28 老師指定文字 */}
+      <p className="mx-auto mt-6 max-w-md text-center text-base font-bold text-muted">
+        這是{pad2(seat!)}號{names[seat!] ?? ""}的帳號。你不是本人，請
+        <button type="button" className="mx-1 font-black text-rose-ink underline" onClick={() => choose(null)}>按這裡登出重選</button>。
+      </p>
     </div>
   );
 }

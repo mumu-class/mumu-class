@@ -105,7 +105,7 @@
 .mumu-board .timer-card.timer-tap:active{transform:scale(.985)}
 .mumu-board .timer-card.timer-tap:focus-visible{outline:.25cqw solid #8a6a3f;outline-offset:.3cqw}
 .mumu-board .timer-tap-hint{font-size:calc(var(--screen-small,1.75cqw)*.8);opacity:.6;font-weight:600;letter-spacing:.04em}
-.mumu-board .screen-side.both .timer-tap-hint{position:absolute;right:1.4cqw;top:1cqw}
+.mumu-board .screen-side.both .timer-tap-hint{position:absolute;left:1.4cqw;top:.7cqw}
 .mumu-board .screen-side .timer-card{position:relative}
 
 /* 期考：投影顯示第幾天 */
@@ -128,3 +128,15 @@
 .mumu-board .projection-controls button.selected{background:#e7efe3;color:#315e55}
 .mumu-board .auto-sound-row{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#4d6150;margin-bottom:10px}
 .mumu-board .auto-sound-row input{width:18px;height:18px}
+
+/* 缺件公告（12/30）：看板下方一條，項目多時自動換行 */
+.mumu-board .notice-strip{flex:none;display:flex;align-items:flex-start;gap:1.2cqw;background:#f8ece8;border:1px solid #ecd3cb;border-radius:1.1cqw;padding:.8cqw 1.2cqw;color:#8e5446;max-height:14cqw;overflow:hidden}
+.mumu-board .notice-strip h2{display:flex;align-items:center;gap:.5cqw;font-size:var(--screen-small,1.75cqw);font-weight:750;white-space:nowrap;line-height:1.5;flex:none}
+.mumu-board .notice-strip h2 svg{width:1.9cqw;height:1.9cqw}
+.mumu-board .notice-rows{display:flex;flex-wrap:wrap;gap:.5cqw 2cqw;min-width:0}
+.mumu-board .notice-row{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.4cqw;font-size:var(--screen-small,1.75cqw);line-height:1.5}
+.mumu-board .notice-row b{font-weight:750;margin-right:.2cqw}
+.mumu-board .notice-row i{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;background:#fffaf8;border-radius:.4cqw;padding:0 .45cqw}
+.mumu-board .notice-row em{font-style:normal;display:inline-flex;align-items:center;gap:.3cqw;color:#5f7d55;font-weight:700}
+.mumu-board .notice-row em svg{width:1.6cqw;height:1.6cqw}
+.mumu-board .notice-muted{font-size:var(--screen-small,1.75cqw);opacity:.75;line-height:1.5}

@@ -18,12 +18,13 @@ const TABS = [
 
 const NOON_TABS = [
   { to: "/checkin/noon", label: "中午打卡台", end: true },
+  { to: "/checkin/noon/missing", label: "缺交總覽" },
   { to: "/checkin/noon/summary", label: "每日結算" },
   { to: "/checkin/noon/history", label: "學生歷程" },
   { to: "/checkin/noon/archive", label: "每日封存" },
 ];
 
-const MORNING_TABS = [{ to: "/checkin/morning", label: "早上打卡台", end: true }];
+const MORNING_TABS = [{ to: "/checkin/morning", label: "早上打卡台", end: true }, { to: "/checkin/morning/missing", label: "缺交總覽" }];
 
 /** 目前在哪個系列：/checkin/noon 開頭是中午時段、/checkin/morning 是早上時段，其餘是一般任務 */
 type Series = "task" | "noon" | "morning";

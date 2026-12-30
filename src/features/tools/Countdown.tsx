@@ -56,6 +56,18 @@ export function Countdown() {
   const start = () => { unlock(); setDone(false); const ms = remaining > 0 ? remaining : duration * 1000; setRemaining(ms); setEndAt(Date.now() + ms); };
   const pause = () => { if (endAt) setRemaining(Math.max(0, endAt - Date.now())); setEndAt(null); };
   const reset = () => { setEndAt(null); setRemaining(duration * 1000); setDone(false); };
+  /** ±5 秒（12/30 老師需求）：倒數中、暫停中直接加減剩下的時間；還沒開始就改設定的時間 */
+  const nudge = (d: number) => {
+    if (running && endAt) {
+      const left = Math.max(1000, endAt - Date.now() + d * 1000);
+      setEndAt(Date.now() + left);
+      if (left > duration * 1000) setDuration(Math.min(5999, Math.ceil(left / 1000)));
+    } else if (!done && remaining > 0 && remaining < duration * 1000) {
+      const left = Math.max(1000, Math.min(5999_000, remaining + d * 1000));
+      setRemaining(left);
+      if (left > duration * 1000) setDuration(Math.ceil(left / 1000));
+    } else setTime(duration + d);
+  };
   const p = Math.max(0, Math.min(1, remaining / (duration * 1000)));
   const urgent = running && remaining <= 10_000;
 
@@ -77,6 +89,12 @@ export function Countdown() {
               : <button type="button" className="btn-primary px-10! py-4! text-2xl" onClick={start}>{remaining < duration * 1000 && remaining > 0 ? "繼續" : "開始"}</button>}
             <button type="button" className="btn px-6! py-4! text-2xl" onClick={reset}>重設</button>
           </div>
+          {running && (
+            <div className="flex justify-center gap-2">
+              <button type="button" className="btn px-5! py-2! text-lg" onClick={() => nudge(-5)}>−5 秒</button>
+              <button type="button" className="btn px-5! py-2! text-lg" onClick={() => nudge(5)}>+5 秒</button>
+            </div>
+          )}
           {!running && (
             <div className="flex max-w-xl flex-col items-center gap-3">
               <div className="flex flex-wrap justify-center gap-2">
@@ -85,8 +103,8 @@ export function Countdown() {
                 ))}
               </div>
               <div className="flex flex-wrap justify-center gap-2">
-                {[[-60, "−1 分"], [-10, "−10 秒"], [10, "+10 秒"], [60, "+1 分"]].map(([d, l]) => (
-                  <button key={l} type="button" className="btn px-4! py-2! text-lg" onClick={() => setTime(duration + (d as number))}>{l}</button>
+                {[[-60, "−1 分"], [-10, "−10 秒"], [-5, "−5 秒"], [5, "+5 秒"], [10, "+10 秒"], [60, "+1 分"]].map(([d, l]) => (
+                  <button key={l} type="button" className="btn px-4! py-2! text-lg" onClick={() => (Math.abs(d as number) === 5 ? nudge(d as number) : setTime(duration + (d as number)))}>{l}</button>
                 ))}
               </div>
             </div>

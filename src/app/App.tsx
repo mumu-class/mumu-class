@@ -11,9 +11,12 @@ import { CheckinShell } from "../features/checkin/CheckinShell";
 import { NoonArchive } from "../features/checkin/NoonArchive";
 import { MorningBoard } from "../features/checkin/MorningBoard";
 import { NoonBoard } from "../features/checkin/NoonBoard";
+import { MorningMissing } from "../features/checkin/MorningMissing";
+import { NoonMissing } from "../features/checkin/NoonMissing";
 import { NoonHistory } from "../features/checkin/NoonHistory";
 import { NoonSummary } from "../features/checkin/NoonSummary";
 import { ClassroomGuard, ClassroomProvider } from "../features/checkin/classroom";
+import { QuickScore } from "../features/tools/QuickScore";
 import { CoinsHistory } from "../features/coins/CoinsHistory";
 import { CoinsNew } from "../features/coins/CoinsNew";
 import { CoinsOverview } from "../features/coins/CoinsOverview";
@@ -83,7 +86,9 @@ export function App() {
               <Route path="/checkin" element={<CheckinShell />}>
                 <Route index element={<CheckinBoard />} />
                 <Route path="morning" element={<MorningBoard />} />
+                <Route path="morning/missing" element={<MorningMissing />} />
                 <Route path="noon" element={<NoonBoard />} />
+                <Route path="noon/missing" element={<NoonMissing />} />
                 <Route path="noon/summary" element={<NoonSummary />} />
                 <Route path="noon/history" element={<NoonHistory />} />
                 <Route path="noon/archive" element={<NoonArchive />} />
@@ -115,6 +120,7 @@ export function App() {
               <Route path="*" element={<Navigate to="/homework" replace />} />
             </Route>
           </Routes>
+          <QuickScore />
         </ClassroomGuard>
       </ClassroomProvider>
     </ClassGate>

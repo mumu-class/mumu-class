@@ -296,6 +296,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
                       <span className={it.kind === "extra" ? "chip" : "chip-on"}>{it.kind === "extra" ? "加做" : "固定"}</span>
                       <span className="min-w-0 flex-1 font-bold">{it.name}{it.kind === "extra" && it.homework_item_id === null && <span className="ml-1 text-xs text-muted">（自己打的）</span>}</span>
                       {it.moved_at ? <span className="text-sm font-bold text-muted">已移到任務打卡</span> : <>
+                      {it.kind === "extra" && <MoveNowButton item={it} m={m} />}
                       <button type="button" className="btn px-3! py-1! text-sm" onClick={() => { setEditing(it.id); setDraft({ name: it.name, detail: it.detail }); }}>修改</button>
                       {it.kind === "extra" && (confirmDel === it.id ? (
                         <>
@@ -317,7 +318,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
           <div>
             <div>
               <h4 className="font-black">今天加做（訂正、寫東西…）</h4>
-              <p className="text-xs text-muted">可以從作業清單選名稱或直接打字；{deadline} 還有人沒完成會移到任務打卡，17:05 還沒完成的照名稱記到作業小管家「其他」（缺交）</p>
+              <p className="text-xs text-muted">可以從作業清單選名稱或直接打字；{deadline} 還有人沒完成會移到任務打卡（也可以按「現在移到打卡牆」提早移），17:05 還沒完成的照名稱記到作業小管家「其他」（缺交）</p>
               <div className="mt-1 flex flex-wrap gap-2">
                 <select className="input max-w-full flex-1" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="從作業清單選">
                   <option value="">從作業清單選…</option>
@@ -402,6 +403,7 @@ function MorningMatrix({ day, items, students, m, locked }: { day: MorningDay; i
                 <th className="min-w-24 text-left text-xs text-muted">項目＼座號</th>
                 {students.map((s) => <th key={s.id} className="min-w-7 text-xs font-black text-muted tabular-nums" title={s.name_zh}>{pad2(s.student_no)}</th>)}
                 <th className="text-xs text-muted">完成</th>
+                {!locked && <th />}
               </tr>
             </thead>
             <tbody>
@@ -426,6 +428,7 @@ function MorningMatrix({ day, items, students, m, locked }: { day: MorningDay; i
                       );
                     })}
                     <td className="pl-1 font-bold whitespace-nowrap text-muted tabular-nums">{doneN}/{need}</td>
+                    {!locked && <td className="pl-1">{it.kind === "extra" && doneN < need && <MoveNowButton item={it} m={m} small />}</td>}
                   </tr>
                 );
               })}
@@ -435,5 +438,21 @@ function MorningMatrix({ day, items, students, m, locked }: { day: MorningDay; i
       )}
       {!locked && items.length > 0 && <p className="mt-2 text-sm font-bold text-gold-ink">點白色格子＝那一位的那一項免打卡；再點一次還原（只改那一格）</p>}
     </div>
+  );
+}
+
+/** 現在移到一般打卡台（12/30 老師需求）：按一下先確認，再按一次才移 */
+function MoveNowButton({ item, m, small }: { item: MorningItem; m: Mut; small?: boolean }) {
+  const toast = useToast();
+  const [ask, setAsk] = useState(false);
+  useEffect(() => { if (!ask) return; const t = window.setTimeout(() => setAsk(false), 5000); return () => window.clearTimeout(t); }, [ask]);
+  const go = () => m.moveNow.mutateAsync(item.id).then(
+    (r) => { setAsk(false); toast(isRejected(r) ? r.rejected : `「${item.name}」已移到一般打卡台第 ${r.slot} 格（還有 ${r.pending} 人沒完成）`); },
+    () => toast("沒有移成功，請再按一次"),
+  );
+  return ask ? (
+    <button type="button" className={`btn-primary ${small ? "px-2! py-0.5! text-xs" : "px-3! py-1! text-sm"}`} disabled={m.moveNow.isPending} onClick={go}>確定移過去？</button>
+  ) : (
+    <button type="button" className={`btn ${small ? "px-2! py-0.5! text-xs" : "px-3! py-1! text-sm"}`} onClick={() => setAsk(true)}>現在移到打卡牆</button>
   );
 }

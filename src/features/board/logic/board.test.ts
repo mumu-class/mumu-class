@@ -271,3 +271,11 @@ test("現主時：舊資料沒有就補在早修後面，複製早修的任務�
   const again = upgradeState(next);
   assert.equal(again.boards.filter((b) => b.kind === "homeroom").length, 1, "不會重複加");
 });
+
+test('缺件公告（12/30）：看板可以存勾選的項目，格式不對就不收', () => {
+  const s = initialState(30);
+  s.boards[0].notice = { tasks: ['T1'], morning: [], homework: ['A1'] };
+  assert.equal(validState(JSON.parse(JSON.stringify(s))), true);
+  (s.boards[0] as unknown as { notice: unknown }).notice = { tasks: 'T1' };
+  assert.equal(validState(JSON.parse(JSON.stringify(s))), false);
+});
