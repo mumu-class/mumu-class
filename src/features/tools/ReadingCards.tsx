@@ -8,6 +8,8 @@ import { CardsIcon } from "./ToolIcons";
 import { usePersisted } from "./usePersisted";
 import { useCardsRemote, useCardsScreen } from "./cardsRemote";
 import type { CardsRoomState } from "./roomTypes";
+import { useCardsExclude } from "./toolPrefsApi";
+import { useToast } from "../../shared/Toast";
 
 const TONE: Record<ReadCard["tone"], string> = {
   sage: "bg-sage-soft border-[#a9c0a4]", gold: "bg-gold-soft border-[#e8c47e]", rose: "bg-rose border-[#e6aea4]", blue: "bg-[#e3ecec] border-[#b4c8cc]",
@@ -42,7 +44,7 @@ export function ReadingCards() {
         {role === "remote" && <span className={`text-sm font-bold ${remote.status === "error" ? "text-rose-ink" : "text-muted"}`}>
           {remote.status === "error" ? "連線不穩，請再點一次" : "投影的 iPad 選「投影畫面」，這裡點的卡片會出現在 iPad 上"}</span>}
       </div>
-      <Picker st={st} set={set} preview={role === "remote"} />
+      <Picker st={st} set={set} preview={role === "remote"} classId={cls.id} />
     </ToolFrame>
   );
 }
@@ -72,8 +74,19 @@ function Stage({ st, big }: { st: CardsRoomState; big?: boolean }) {
   );
 }
 
-function Picker({ st, set, preview }: { st: CardsRoomState; set: (s: CardsRoomState) => void; preview: boolean }) {
+function Picker({ st, set, preview, classId }: { st: CardsRoomState; set: (s: CardsRoomState) => void; preview: boolean; classId: string }) {
   const [rolling, setRolling] = useState(false);
+  // 抽籤範圍（12/29 老師需求）：沒勾的卡不會被「隨機吹一張」抽到，手動點選照常可以
+  const scope = useCardsExclude(classId);
+  const ex = new Set(scope.exclude);
+  const [editScope, setEditScope] = useState(false);
+  const toast = useToast();
+  const inScope = READ_CARDS.filter((c) => !ex.has(c.id));
+  const toggleScope = (ids: string[], on: boolean) => {
+    const next = new Set(ex);
+    for (const id of ids) if (on) next.delete(id); else next.add(id);
+    scope.save([...next].filter((id) => READ_CARDS.some((c) => c.id === id)));
+  };
   const toggle = (id: string) => {
     chime();
     const picked = st.picked.includes(id) ? st.picked.filter((x) => x !== id) : [...st.picked, id];
@@ -83,8 +96,9 @@ function Picker({ st, set, preview }: { st: CardsRoomState; set: (s: CardsRoomSt
     setRolling(true);
     [0, 160, 320, 480].forEach((t) => window.setTimeout(drum, t));
     window.setTimeout(() => {
-      const c = pickRandom(READ_CARDS.filter((x) => !st.picked.includes(x.id)));
+      const c = pickRandom(READ_CARDS.filter((x) => !st.picked.includes(x.id) && !ex.has(x.id)));
       if (c) set({ ...st, picked: [...st.picked, c.id], revealed: st.covered ? false : st.revealed });
+      else toast(inScope.length ? "抽籤範圍裡的卡都已經吹出來了" : "抽籤範圍裡沒有卡，請按「抽籤範圍」勾選");
       setRolling(false); if (!st.covered) fanfare();
     }, 700);
   };
@@ -101,25 +115,51 @@ function Picker({ st, set, preview }: { st: CardsRoomState; set: (s: CardsRoomSt
           <input type="checkbox" className="h-6 w-6 accent-[#5f7a5e]" checked={st.covered} onChange={(e) => set({ ...st, covered: e.target.checked, revealed: false })} />先蓋住再揭曉
         </label>
         {st.covered && <button type="button" className="btn-primary px-6! py-3! text-xl" disabled={!st.picked.length || st.revealed} onClick={() => { fanfare(); set({ ...st, revealed: true }); }}>{st.revealed ? "已揭曉" : "揭曉！"}</button>}
-        <button type="button" className="btn px-5! py-3! text-lg" disabled={rolling} onClick={random}>隨機吹一張</button>
+        <button type="button" className="btn px-5! py-3! text-lg" disabled={rolling || editScope} onClick={random}>隨機吹一張</button>
+        <button type="button" aria-pressed={editScope} className={`${editScope ? "btn-primary" : "btn"} px-5! py-3! text-lg`} onClick={() => setEditScope((v) => !v)}>
+          {editScope ? "設好了" : `抽籤範圍${ex.size ? `（${inScope.length} 張）` : ""}`}
+        </button>
         <button type="button" className="btn px-5! py-3! text-lg" disabled={!st.picked.length} onClick={() => set({ ...st, picked: [], revealed: false })}>全部收回</button>
       </div>
 
+      {editScope && (
+        <p className="mt-3 rounded-xl bg-gold-soft px-4 py-2 text-lg font-bold text-gold-ink" role="status">
+          點卡片＝勾選／取消，點左邊的類別＝整類一起。「隨機吹一張」只會從打勾的 {inScope.length} 張裡抽；所有裝置同步。
+          {scope.error && <span className="ml-2 text-rose-ink">沒有存到，請再點一次</span>}
+        </p>
+      )}
       <div className="mt-4 space-y-3">
-        {GROUPS.map((g) => (
+        {GROUPS.map((g) => {
+          const ids = READ_CARDS.filter((c) => c.group === g).map((c) => c.id);
+          const allOn = ids.every((id) => !ex.has(id));
+          return (
           <div key={g} className="flex flex-wrap items-center gap-2">
-            <span className="w-14 shrink-0 text-base font-black text-muted">{g}</span>
+            {editScope ? (
+              <button type="button" aria-pressed={allOn} onClick={() => toggleScope(ids, !allOn)}
+                className={`flex w-20 shrink-0 items-center gap-1 rounded-lg border-2 px-1.5 py-1 text-base font-black ${allOn ? "border-sage bg-sage-soft text-sage" : "border-line text-muted"}`}>
+                <span aria-hidden>{allOn ? "☑" : "☐"}</span>{g}
+              </button>
+            ) : <span className="w-14 shrink-0 text-base font-black text-muted">{g}</span>}
             {READ_CARDS.filter((c) => c.group === g).map((c) => {
               const on = st.picked.includes(c.id);
+              const out = ex.has(c.id);
+              if (editScope) return (
+                <button key={c.id} type="button" aria-pressed={!out} aria-label={`${c.text}：${out ? "不抽" : "會抽"}`} onClick={() => toggleScope([c.id], out)}
+                  className={`rounded-2xl border-2 px-5 py-3 text-xl font-black transition active:scale-95 ${out ? "border-dashed border-line bg-paper text-muted/60 line-through" : `${TONE[c.tone]}`}`}>
+                  <span aria-hidden className="mr-1">{out ? "☐" : "☑"}</span>{c.text}
+                </button>
+              );
               return (
                 <button key={c.id} type="button" aria-pressed={on} onClick={() => toggle(c.id)}
-                  className={`rounded-2xl border-2 px-5 py-3 text-xl font-black transition active:scale-95 ${on ? `${TONE[c.tone]} -translate-y-0.5 shadow-md ring-4 ring-[#5f7a5e]/30` : "border-line bg-sheet"}`}>
+                  className={`rounded-2xl border-2 px-5 py-3 text-xl font-black transition active:scale-95 ${on ? `${TONE[c.tone]} -translate-y-0.5 shadow-md ring-4 ring-[#5f7a5e]/30` : out ? "border-dashed border-line bg-sheet text-muted/70" : "border-line bg-sheet"}`}
+                  title={out ? "不在抽籤範圍（手動點選照常可以）" : undefined}>
                   {c.text}
                 </button>
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </div>
     </>
   );

@@ -197,3 +197,20 @@ export function ideaClouds(ideas: { id: number; body: string }[]): { label: stri
   }
   return clouds.sort((a, b) => b.items.length - a.items.length);
 }
+
+const NO_REASON = "沒寫原因";
+/** 小計依加分原因分類（12/29 老師確認的版面）：每個原因列出誰加了幾分；同一人同一原因合併；總分高的原因在前，沒寫原因放最後 */
+export function groupByReason<S extends { id: string; student_no: number }>(pool: S[], log: ScoreLog[]) {
+  const map = new Map<string, Map<string, number>>();
+  for (const l of log) {
+    const r = l.reason || NO_REASON;
+    const m = map.get(r) ?? new Map<string, number>();
+    m.set(l.studentId, (m.get(l.studentId) ?? 0) + l.delta);
+    map.set(r, m);
+  }
+  const preset = SCORE_REASONS as readonly string[];
+  return [...map].map(([reason, m]) => {
+    const people = pool.filter((s) => (m.get(s.id) ?? 0) !== 0).sort((a, b) => a.student_no - b.student_no).map((s) => ({ s, d: m.get(s.id)! }));
+    return { reason, people, total: people.reduce((t, p) => t + p.d, 0), none: reason === NO_REASON, other: reason !== NO_REASON && !preset.includes(reason) };
+  }).filter((g) => g.people.length > 0).sort((a, b) => Number(a.none) - Number(b.none) || b.total - a.total);
+}

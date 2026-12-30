@@ -124,7 +124,12 @@ export function useMorningMutations(classId: string, date: string) {
     }),
     onSettled: refresh,
   });
-  return { create, add, update, discard, deadline, setDone, leave, setExempt };
+  /** 老師手動把這一項現在移到一般打卡台（12/30），搬法和 09:55 自動搬一樣 */
+  const moveNow = useMutation({
+    mutationFn: (itemId: string) => callRpc<{ task_id: string; slot: number; pending: number }>("morning_move_now", { p_item_id: itemId }),
+    onSettled: () => { refresh(); qc.invalidateQueries({ queryKey: ["checkin"] }); },
+  });
+  return { create, add, update, discard, deadline, setDone, leave, setExempt, moveNow };
 }
 
 export const morningToday = () => taipeiToday();

@@ -6,6 +6,7 @@ import { useToast } from "../../shared/Toast";
 import { isRejected, useArchiveTasks, useCreateTask, useDiscardTask, useSetExempt, useUpdateTask } from "./api";
 import { visibleMarks } from "./logic/stats";
 import { taipeiToday } from "./logic/time";
+import { parseNums } from "../homework/logic/parseNums";
 
 /** 新增或編輯一格任務、標免交、單項封存（設計 §7.3、第 24 題）。只有老師能開 */
 export function TaskEditor({ slot, task, onClose }: { slot: number; task?: CheckinTask; onClose: () => void }) {
@@ -22,6 +23,27 @@ export function TaskEditor({ slot, task, onClose }: { slot: number; task?: Check
   const [note, setNote] = useState(task?.note ?? "");
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [batch, setBatch] = useState("");
+
+  /** 打一串座號設成免交（12/28 老師需求，比照作業小管家批次勾選）；已完成、已免交的不動 */
+  async function batchExempt() {
+    if (!task) return;
+    const marks = visibleMarks(task);
+    const nos = parseNums(batch, marks.map((m) => m.student_no));
+    const hit = marks.filter((m) => nos.includes(m.student_no));
+    if (!hit.length) { toast("沒有符合的座號"); return; }
+    const todo = hit.filter((m) => m.state === "pending");
+    const skipped = hit.length - todo.length;
+    let fail = 0;
+    for (const m of todo) {
+      try {
+        const r = await setExempt.mutateAsync({ taskId: task.id, studentId: m.student_id, exempt: true });
+        if (isRejected(r)) fail++;
+      } catch { fail++; }
+    }
+    setBatch("");
+    toast(`已設免交 ${todo.length - fail} 位${skipped ? `（已完成或已免交的 ${skipped} 位不變）` : ""}${fail ? `，${fail} 位沒有存到，請再試一次` : ""}`);
+  }
 
   function save() {
     const fields = { name: name.trim(), task_date: taskDate, due_date: dueDate || null, note: note.trim() };
@@ -81,7 +103,12 @@ export function TaskEditor({ slot, task, onClose }: { slot: number; task?: Check
       {task && (
         <>
           <h3 className="mt-5 font-black">免交</h3>
-          <p className="mb-2 text-sm text-muted">點名字切換。免交的同學不算進應完成數，也不會出現在缺交總覽。</p>
+          <p className="mb-2 text-sm text-muted">點名字切換，或一次打一串座號。免交的同學不算進應完成數，也不會出現在缺交總覽。</p>
+          <div className="mb-2 flex gap-2">
+            <input className="input" inputMode="text" placeholder="批次免交座號，例：1-10,12,15" value={batch} aria-label="批次免交座號"
+              onChange={(e) => setBatch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void batchExempt(); }} />
+            <button type="button" className="btn-primary shrink-0" disabled={!batch.trim() || setExempt.isPending} onClick={() => void batchExempt()}>批次免交</button>
+          </div>
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
             {visibleMarks(task).map((m) => (
               <button key={m.student_id} type="button" aria-pressed={m.state === "exempt"}

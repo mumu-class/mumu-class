@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { MiniMedal } from "./MiniIcons";
 import { useClassData } from "../../lib/classData";
-import { GROUP_LABEL, SCORE_REASONS, SCORE_STEPS, boostedDelta, groupTotals, pad2, scoreTotals, topStudents, type ScoreLog } from "./logic/tools";
+import { GROUP_LABEL, SCORE_REASONS, SCORE_STEPS, boostedDelta, groupByReason, groupTotals, pad2, scoreTotals, topStudents, type ScoreLog } from "./logic/tools";
 import { useScoreMutations, useScores, useScoreSettings } from "./scoreApi";
 import { useToast } from "../../shared/Toast";
 import { buzz, chime, tick, unlock } from "./sound";
@@ -124,9 +124,7 @@ export function Scoreboard() {
 }
 
 function Summary({ pool, totals, log, onClose }: { pool: ReturnType<typeof useToolsClass>["pool"]; totals: Map<string, number>; log: ScoreLog[]; onClose: () => void }) {
-  const recent = log.slice(-30).reverse();
-  const byReason = new Map<string, number>();
-  for (const l of log) byReason.set(l.reason || "沒寫原因", (byReason.get(l.reason || "沒寫原因") ?? 0) + l.delta);
+  const reasonGroups = groupByReason(pool, log);
   const top = topStudents(pool, totals, 5);
   const groups = groupTotals(pool, totals);
   const give = pool.filter((s) => (totals.get(s.id) ?? 0) !== 0);
@@ -151,16 +149,27 @@ function Summary({ pool, totals, log, onClose }: { pool: ReturnType<typeof useTo
           <ul className="grid grid-cols-2 gap-1 text-lg font-bold">{give.map((s) => { const t = totals.get(s.id)!; return <li key={s.id} className="flex justify-between rounded-lg bg-paper px-2 py-1"><span>{pad2(s.student_no)} {s.name_zh}</span><span className={`tabular-nums ${t > 0 ? "text-sage" : "text-late-ink"}`}>{t > 0 ? `+${t}` : t}</span></li>; })}</ul>
         )}
       </div>
-      {log.length > 0 && (
+      {reasonGroups.length > 0 && (
         <div className="@4xl:col-span-3">
           <h3 className="mb-2 text-xl font-black">加分原因</h3>
-          <p className="mb-2 flex flex-wrap gap-2 text-lg font-bold">{[...byReason].map(([r, t]) => <span key={r} className="rounded-lg bg-gold-soft px-3 py-1">{r} <span className="tabular-nums">{t > 0 ? `+${t}` : t}</span></span>)}</p>
-          <ul className="grid gap-1 text-base font-bold @2xl:grid-cols-2 @4xl:grid-cols-3">
-            {recent.map((l) => { const s = pool.find((p) => p.id === l.studentId); return s ? (
-              <li key={l.id} className="flex justify-between rounded-lg bg-paper px-2 py-1"><span>{pad2(s.student_no)} {s.name_zh} <span className={l.delta > 0 ? "text-sage" : "text-late-ink"}>{l.delta > 0 ? `+${l.delta}` : l.delta}</span></span><span className="text-muted">{l.reason || ""}</span></li>
-            ) : null; })}
-          </ul>
-          {log.length > 30 && <p className="mt-1 text-sm text-muted">只列最近 30 筆</p>}
+          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 320px), 1fr))" }}>
+            {reasonGroups.map((g) => (
+              <section key={g.reason} className={`rounded-xl border-2 p-3 ${g.none ? "border-line bg-paper" : "border-gold-ink/40 bg-gold-soft/40"}`}>
+                <h4 className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 text-xl font-black">
+                  <span>{g.reason}{g.other && <span className="ml-1 text-sm text-muted">（其他）</span>}</span>
+                  <span className={`tabular-nums ${g.total >= 0 ? "text-sage" : "text-late-ink"}`}>共 {g.total > 0 ? `+${g.total}` : g.total}<span className="ml-1 text-sm text-muted">・{g.people.length} 人</span></span>
+                </h4>
+                <ul className="grid grid-cols-2 gap-1 text-lg font-bold">
+                  {g.people.map(({ s, d }) => (
+                    <li key={s.id} className="flex justify-between gap-1 rounded-lg bg-sheet px-2 py-1">
+                      <span className="truncate">{pad2(s.student_no)} {s.name_zh}</span>
+                      <span className={`tabular-nums ${d >= 0 ? "text-sage" : "text-late-ink"}`}>{d > 0 ? `+${d}` : d}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -168,7 +177,7 @@ function Summary({ pool, totals, log, onClose }: { pool: ReturnType<typeof useTo
 }
 
 /** 笑臉加碼：5 個暗色笑臉，點第幾個就亮到第幾個；再點最後一個亮的就熄掉它 */
-function Smiles({ n, onChange }: { n: number; onChange: (n: number) => void }) {
+export function Smiles({ n, onChange }: { n: number; onChange: (n: number) => void }) {
   return (
     <div className="flex items-center gap-1 rounded-xl bg-gold-soft/60 px-2 py-1" role="group" aria-label={`笑臉加碼：亮 ${n} 個，一個笑臉 5 元`}>
       {[1, 2, 3, 4, 5].map((i) => {
@@ -191,7 +200,7 @@ function Smiles({ n, onChange }: { n: number; onChange: (n: number) => void }) {
 }
 
 /** 加分原因：上課、午睡、打工、其他（可以自己打字）；再點一次同一個就不記原因 */
-function Reasons({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+export function Reasons({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
   const preset = SCORE_REASONS as readonly string[];
   const isOther = !!value && !preset.includes(value);
   const [text, setText] = useState(isOther && value !== "其他" ? value : "");
@@ -205,8 +214,13 @@ function Reasons({ value, onChange }: { value: string | null; onChange: (v: stri
       <button type="button" aria-pressed={isOther} className={chip(isOther)} onClick={() => (isOther ? onChange(null) : saveText())}>其他</button>
       {isOther && (
         <input className="input w-32 py-1.5! text-base" maxLength={20} placeholder="自己打" value={text}
-          onChange={(e) => setText(e.target.value)} onBlur={saveText} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+          onChange={(e) => setText(e.target.value)} onBlur={saveText} onKeyDown={(e) => {
+            // 注音選字時按 Enter 是在選字，不是打完（12/29 老師回饋）
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            (e.target as HTMLInputElement).blur();
+          }} />
       )}
     </div>
   );
 }
+

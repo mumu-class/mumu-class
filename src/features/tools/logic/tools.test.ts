@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { READ_CARDS, bombCells, cardsSentence, drawGroups, drawPool, formatClock, formatStopwatch, levelLight, pickRandom, rmsToLevel } from "./tools";
+import { READ_CARDS, bombCells, groupByReason, cardsSentence, drawGroups, drawPool, formatClock, formatStopwatch, levelLight, pickRandom, rmsToLevel } from "./tools";
 
 const key = (ps: { row: number; col: number }[]) => ps.map((p) => `${p.row},${p.col}`).sort();
 
@@ -113,5 +113,26 @@ describe("學生平板", () => {
     expect(similar("節約用水", "騎腳踏車")).toBe(false);
     const c = ideaClouds([{ id: 1, body: "資源回收" }, { id: 2, body: "騎腳踏車" }, { id: 3, body: "回收" }, { id: 4, body: "資源回收" }]);
     expect(c.map((x) => [x.label, x.items.length])).toEqual([["資源回收", 3], ["騎腳踏車", 1]]);
+  });
+});
+
+describe("撲滿小計依原因分類（12/29）", () => {
+  const pool = [{ id: "a", student_no: 3 }, { id: "b", student_no: 8 }, { id: "c", student_no: 12 }];
+  const log = [
+    { id: "1", studentId: "a", delta: 10, at: 1, reason: "午睡" }, { id: "2", studentId: "a", delta: 10, at: 2, reason: "午睡" },
+    { id: "3", studentId: "b", delta: 10, at: 3, reason: "午睡" }, { id: "4", studentId: "c", delta: 5, at: 4, reason: null },
+    { id: "5", studentId: "b", delta: 15, at: 5, reason: "上課" }, { id: "6", studentId: "c", delta: 3, at: 6, reason: "幫忙搬書" },
+    { id: "7", studentId: "c", delta: -3, at: 7, reason: "幫忙搬書" },
+  ];
+  it("同一人同一原因合併、總分高的在前、沒寫原因最後、合計為 0 的人不列", () => {
+    const g = groupByReason(pool, log);
+    expect(g.map((x) => [x.reason, x.total, x.people.map((p) => [p.s.student_no, p.d])])).toEqual([
+      ["午睡", 30, [[3, 20], [8, 10]]], ["上課", 15, [[8, 15]]], ["沒寫原因", 5, [[12, 5]]],
+    ]);
+    expect(g[0].other).toBe(false);
+  });
+  it("自己打的原因標成其他", () => {
+    const g = groupByReason(pool, [{ id: "x", studentId: "a", delta: 2, at: 1, reason: "幫忙搬書" }]);
+    expect(g[0]).toMatchObject({ reason: "幫忙搬書", other: true, none: false });
   });
 });

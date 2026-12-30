@@ -5,7 +5,7 @@ import { missingByStudent, withLiveNames } from "../checkin/logic/stats";
 import { morningMissing, sortItems } from "../checkin/logic/morning";
 import { morningToday, useMorningDay } from "../checkin/morningApi";
 import { useAssignments } from "../homework/api";
-import type { Retention } from "./logic/board";
+import type { Notice, Retention } from "./logic/board";
 import type { WaitingList } from "./BoardScreen";
 import { oweList, shortLabel } from "./logic/retentionLabels";
 
@@ -73,4 +73,44 @@ export function useRetentionList(classId: string, retention?: Retention): Waitin
   const pickedIds = new Set([...pickT, ...pickH, ...pickM]);
   const owe = oweList([...options.morning, ...options.tasks, ...options.homework].filter((o) => pickedIds.has(o.id)));
   return { ...base, status: "ready", seats: [...seats], rule, items: owe };
+}
+
+export type NoticeRow = { id: string; label: string; seats: number[] };
+export type NoticeList = { status: "off" | "loading" | "ready" | "error"; rows: NoticeRow[] };
+
+/**
+ * 看板的缺件公告（12/30 老師需求）：勾選的項目各自列出缺交的座號。只讀取，不改動打卡與作業資料；
+ * 免交、免打卡、請假、已轉出的學生不列入。勾選的項目已結束（封存、換天、移走）就自動略過。
+ */
+export function useNoticeList(classId: string, notice?: Notice): NoticeList {
+  const { students, allStudents, items } = useClassData();
+  const open = useOpenTasks(classId, true);
+  const hw = useAssignments(classId);
+  const morning = useMorningDay(classId, morningToday(), true);
+  return useMemo<NoticeList>(() => {
+    if (!notice || notice.tasks.length + notice.morning.length + notice.homework.length === 0) return { status: "off", rows: [] };
+    if ((notice.tasks.length && open.error) || (notice.homework.length && hw.error) || (notice.morning.length && morning.error)) return { status: "error", rows: [] };
+    if ((notice.tasks.length && open.isLoading) || (notice.homework.length && hw.isLoading) || (notice.morning.length && morning.isLoading)) return { status: "loading", rows: [] };
+    const names = items.filter((i) => !i.archived_at).map((i) => i.name);
+    const noOf = new Map(students.map((s) => [s.id, s.student_no]));
+    const sort = (xs: number[]) => [...new Set(xs)].sort((a, b) => a - b);
+    const rows: NoticeRow[] = [];
+    const day = morning.data && morning.data.status === "open" ? morning.data : null;
+    if (day) for (const i of sortItems(day.morning_items)) {
+      if (!notice.morning.includes(i.id) || i.moved_at) continue;
+      rows.push({ id: i.id, label: shortLabel(i.name, names), seats: sort(morningMissing(day, students, new Set([i.id])).map((r) => r.student.student_no)) });
+    }
+    for (const t of (open.data ?? []).map((x) => withLiveNames(x, allStudents))) {
+      if (!notice.tasks.includes(t.id)) continue;
+      rows.push({ id: t.id, label: shortLabel(t.name, names), seats: sort(missingByStudent([t]).map((r) => r.student_no)) });
+    }
+    for (const a of hw.data ?? []) {
+      if (a.status !== "open" || !notice.homework.includes(a.id)) continue;
+      rows.push({
+        id: a.id, label: items.find((i) => i.id === a.item_id)?.name ?? itemTitle(items, a.item_id, a.note),
+        seats: sort(a.homework_checks.filter((c) => c.status === "missing" && noOf.has(c.student_id)).map((c) => noOf.get(c.student_id)!)),
+      });
+    }
+    return { status: "ready", rows };
+  }, [notice, open.data, open.error, open.isLoading, hw.data, hw.error, hw.isLoading, morning.data, morning.error, morning.isLoading, students, allStudents, items]);
 }
