@@ -15,7 +15,7 @@ const TEXT = new Map([
   ["morning_fixed_item", "固定項目（書包、聯絡簿、小白板）不會移到一般打卡台"],
   ["morning_not_today", "只能移今天的項目"],
   ["morning_all_done", "這一項大家都完成了（或免打卡），不用移"],
-  ["checkin_slots_full", "一般打卡台的 6 格都滿了，請先封存一格再移"],
+  ["checkin_slots_full", "一般打卡台的 12 格都滿了，請先封存一格再移"],
 ]);
 
 type ErrLike = { message?: unknown; code?: unknown } | null | undefined;

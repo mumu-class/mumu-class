@@ -1,4 +1,4 @@
--- 打卡流程串接：09:55 早上加項搬到一般打卡台、6 格、17:05 一般打卡台轉作業小管家並封存、早上 17:05 封存
+-- 打卡流程串接（2027-01-02 起）：早上加項不再 09:55 搬走、一般打卡台 12 格、17:10 一般打卡台轉作業小管家並封存、早上 17:10 封存並轉加項
 \set ON_ERROR_STOP 1
 begin;
 insert into auth.users values ('00000000-0000-0000-0000-0000000000f1'), ('00000000-0000-0000-0000-0000000000f2');
@@ -63,64 +63,31 @@ declare n int; ex1 uuid := (select v from ids where k = 'ex1'); ex2 uuid := (sel
 begin
   assert _checkin_flow(owner, at0950) = 0, '09:55 前不搬';
   assert _checkin_flow('00000000-0000-0000-0000-0000000000f2', at1000) = 0, '別的老師不會動到這班';
-  n := _checkin_flow(owner, at1000);
-  assert n = 2, format('應搬 2 項（全員完成的不搬），實際 %s', n);
-  select moved_task_id into t1 from morning_items where id = ex1;
-  select moved_task_id into t2 from morning_items where id = ex2;
-  assert (select slot from checkin_tasks where id = t1) = 2 and (select slot from checkin_tasks where id = t2) = 3, '搬到空的格子（2、3）';
-  assert (select name || '|' || note from checkin_tasks where id = t1) = '國習訂正|L2', '名稱與內容帶過去';
-  assert (select auto_transfer and morning_item_id = ex1 from checkin_tasks where id = t1), '記住來源';
-  assert (select state from checkin_task_marks where task_id = t1 and student_id = s1) = 'done', '已完成的帶著打勾';
-  assert (select done_at is not null from checkin_task_marks where task_id = t1 and student_id = s1), '完成時間帶過去';
-  assert (select state from checkin_task_marks where task_id = t1 and student_id = s3) = 'pending', '請假的照樣要交';
-  assert (select moved_at is null from morning_items where id = ex3), '全員完成的留在早上';
-  assert _checkin_flow(owner, at1000) = 0, '搬過不會再搬';
-  insert into ids values ('t1', t1), ('t2', t2);
+  assert _checkin_flow(owner, at1000) = 0, '1/2 起早上的項目不會 09:55 搬到一般打卡台';
+  assert not exists (select 1 from morning_items where day_id = (select v from ids where k = 'day') and moved_at is not null), '項目都留在早上';
 end $$;
 
--- 搬走的項目：早上打卡台不能再打卡；6 格都滿時新加的留在早上
-set local role authenticated;
-do $$
-declare ex1 uuid := (select v from ids where k = 'ex1'); ex4 uuid; t1 uuid := (select v from ids where k = 't1');
-  s2 uuid := '5f000000-0000-0000-0000-000000000002';
-begin
-  begin
-    perform morning_set_done(ex1, s2, true);
-    assert false, '搬走的項目不能在早上打卡';
-  exception when invalid_parameter_value then null;
-  end;
-  perform task_set_done(t1, s2, true);  -- 白天在一般打卡台補交
-  ex4 := morning_item_add((select v from ids where k = 'day'), 'extra', '格子滿了', '', null);
-  insert into ids values ('ex4', ex4);
-end $$;
-reset role;
-do $$
-declare owner uuid := '00000000-0000-0000-0000-0000000000f1';
-begin
-  assert _checkin_flow(owner, (date '2030-01-07' + time '10:30') at time zone 'Asia/Taipei') = 0, '6 格都滿：不搬';
-  assert (select moved_at is null from morning_items where id = (select v from ids where k = 'ex4')), '留在早上打卡台';
-end $$;
-
--- 17:05
+-- 17:10
 do $$
 declare n int; owner uuid := '00000000-0000-0000-0000-0000000000f1'; c uuid := '0c000000-0000-0000-0000-0000000000f1';
   s1 uuid := '5f000000-0000-0000-0000-000000000001'; s2 uuid := '5f000000-0000-0000-0000-000000000002';
   s3 uuid := '5f000000-0000-0000-0000-000000000003';
   at1700 timestamptz := (date '2030-01-07' + time '17:00') at time zone 'Asia/Taipei';
-  at1706 timestamptz := (date '2030-01-07' + time '17:06') at time zone 'Asia/Taipei';
+  at1706 timestamptz := (date '2030-01-07' + time '17:11') at time zone 'Asia/Taipei';
   a uuid;
 begin
-  assert _checkin_flow(owner, at1700) = 0, '17:05 前不轉';
+  assert _checkin_flow(owner, at1700) = 0, '17:10 前不轉';
+  assert _checkin_flow(owner, (date '2030-01-07' + time '17:09') at time zone 'Asia/Taipei') = 0, '17:09 還不轉';
   n := _checkin_flow(owner, at1706);
-  assert n = 5, format('應處理 4 項任務＋早上那天，實際 %s', n);
+  assert n = 3, format('應處理 2 項任務＋早上那天，實際 %s', n);
   assert (select array_agg(slot order by slot) from checkin_tasks where class_id = c and status = 'open') = '{1,6}',
     '舊任務（手動）與明天的任務留著，其他清出格子';
   assert (select count(distinct batch_id) from checkin_tasks where class_id = c and status = 'archived') = 1, '同一班一個批次';
   -- 早上從清單選的：放在那一項（國習），說明照抄名稱＋日期
   select id into a from homework_assignments where class_id = c and item_id = '1f000000-0000-0000-0000-000000000001';
   assert (select note from homework_assignments where id = a) = '國習訂正（1/7 早修）', format('說明照抄並註記日期，實際 %s', (select note from homework_assignments where id = a));
-  assert (select string_agg(status, ',' order by student_id) from homework_checks where assignment_id = a) = 'done,done,missing',
-    '早上完成、白天補交都算已交；請假缺交';
+  assert (select string_agg(status, ',' order by student_id) from homework_checks where assignment_id = a) = 'done,missing,missing',
+    '早上完成算已交；沒交、請假都缺交';
   assert exists (select 1 from homework_assignments x join homework_items i on i.id = x.item_id
                  where x.class_id = c and i.subject = '其他' and i.name = '早修任務' and x.note = '寫心得（1/7 早修）'), '比對不到的放其他／早修任務';
   -- 老師開的：全班完成或免交的不轉；有人沒交的比對名稱（數習 → 數學／數習），備註也照抄
@@ -129,16 +96,17 @@ begin
   assert a is not null, '老師開的任務比對到數習';
   assert (select string_agg(status, ',' order by student_id) from homework_checks where assignment_id = a) = 'done,done,missing', '免交算已交';
   assert (select transfer_summary->>'missing' from checkin_tasks where id = (select v from ids where k = 't5')) = '1', '記下轉了幾人';
-  -- 早上打卡台：封存；沒搬走的「格子滿了」照舊轉；搬走的不重複轉
-  assert (select status from morning_days where id = (select v from ids where k = 'day')) = 'archived', '早上 17:05 封存';
-  assert (select count(*) from homework_assignments where class_id = c and note = '格子滿了（1/7 早修）') = 1, '沒搬走的照舊轉';
-  assert (select count(*) from homework_assignments where class_id = c and (note like '國習訂正%' or note like '寫心得%')) = 2, '搬走的不重複轉';
-  assert (select count(*) from homework_assignments where class_id = c) = 4, '共 4 份作業';
+  -- 早上打卡台：封存；加項各轉一份，全員完成的不轉
+  assert (select status from morning_days where id = (select v from ids where k = 'day')) = 'archived', '早上 17:10 封存';
+  assert (select count(*) from homework_assignments where class_id = c and (note like '國習訂正%' or note like '寫心得%')) = 2, '兩項加項各轉一份';
+  assert not exists (select 1 from homework_assignments where class_id = c and note like '全員完成%'), '全員完成的不轉';
+  assert (select count(*) from homework_assignments where class_id = c) = 3, '共 3 份作業';
+  assert not exists (select 1 from score_events where class_id = c), '固定項目整組沒人打卡（沒有進行）不扣分';
   assert _checkin_flow(owner, at1706) = 0, '轉過不會再轉';
   -- 「其他／早修任務」只建一次
   assert (select count(*) from homework_items where owner_id = owner and subject = '其他' and name = '早修任務') = 1, '項目只有一個';
   -- 明天（2030-01-08）沒有開打卡台＝假日：不轉
-  assert _checkin_flow(owner, (date '2030-01-08' + time '17:06') at time zone 'Asia/Taipei') = 0, '沒有上課的日子不轉';
+  assert _checkin_flow(owner, (date '2030-01-08' + time '17:11') at time zone 'Asia/Taipei') = 0, '沒有上課的日子不轉';
 end $$;
 
 -- 臨時停課（災防假）：不搬、不轉，早上打卡台只封存
@@ -161,7 +129,7 @@ do $$
 declare owner uuid := '00000000-0000-0000-0000-0000000000f1'; c uuid := '0c000000-0000-0000-0000-0000000000f1'; n int;
 begin
   assert _checkin_flow(owner, (date '2030-01-09' + time '10:00') at time zone 'Asia/Taipei') = 0, '停課日不搬';
-  n := _checkin_flow(owner, (date '2030-01-09' + time '17:06') at time zone 'Asia/Taipei');
+  n := _checkin_flow(owner, (date '2030-01-09' + time '17:11') at time zone 'Asia/Taipei');
   assert n = 1, format('停課日只封存早上那天，實際 %s', n);
   assert (select status from checkin_tasks where id = (select v from ids where k = 'offtask')) = 'open', '停課日的任務不轉';
   assert (select status from morning_days where id = (select v from ids where k = 'offday')) = 'archived', '早上打卡台封存';
@@ -189,12 +157,12 @@ do $$ begin
   exception when insufficient_privilege then null;
   end;
 end $$;
--- 格子上限 6
+-- 格子上限 12
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000f1', true);
 do $$ begin
   begin
-    perform task_create('0c000000-0000-0000-0000-0000000000f1', 7, '第七格', null, null, '');
-    assert false, '不能超過 6 格';
+    perform task_create('0c000000-0000-0000-0000-0000000000f1', 13, '第十三格', null, null, '');
+    assert false, '不能超過 12 格';
   exception when check_violation then null;
   end;
 end $$;
