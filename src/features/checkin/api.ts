@@ -98,7 +98,7 @@ export function useCheckinSettings(classId: string) {
   return useQuery({
     queryKey: checkinKeys.settings(classId),
     queryFn: async (): Promise<CheckinSettings | null> => {
-      const { data, error } = await supabase.from("checkin_settings").select("class_id,pin_hash,pin_salt,noon_timeline").eq("class_id", classId).maybeSingle();
+      const { data, error } = await supabase.from("checkin_settings").select("class_id,pin_hash,pin_salt,noon_timeline,morning_fixed").eq("class_id", classId).maybeSingle();
       if (error) throw error;
       return data as CheckinSettings | null;
     },
@@ -207,6 +207,25 @@ export function useArchiveTasks() {
       callRpc<string>("task_archive", { p_task_ids: v.taskIds, p_kind: v.kind }),
     // 不 return：讓呼叫端的 onSuccess 不必等所有查詢重讀完
     onSettled: () => { qc.invalidateQueries({ queryKey: checkinKeys.all }); },
+  });
+}
+
+/** 早修固定項目（從下一次建立的早上打卡台開始用） */
+export function useSaveMorningFixed(classId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (fixed: { kind: "bag" | "submit"; name: string }[]) =>
+      must(supabase.from("checkin_settings").upsert({ class_id: classId, morning_fixed: fixed }, { onConflict: "class_id" })),
+    onSettled: () => qc.invalidateQueries({ queryKey: checkinKeys.settings(classId) }),
+  });
+}
+
+/** 任務打卡的一項全班免（只改還沒完成的；取消時免交的改回未完成） */
+export function useTaskExemptAll(classId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { taskId: string; on: boolean }) => callRpc<{ on: boolean; changed: number }>("task_set_exempt_all", { p_task_id: v.taskId, p_on: v.on }),
+    onSettled: () => qc.invalidateQueries({ queryKey: checkinKeys.open(classId) }),
   });
 }
 

@@ -24,7 +24,10 @@ export function taipeiMinuteTime(d: Date): string {
   return `${p.hour}:${p.minute}`;
 }
 
-/** 台北時間是否已到 17:00 */
+const DATE_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** 台北時間是否已到中午結算（2027-01-03 起 13:35，之前 17:00；和伺服器的 _noon_cutoff 一致） */
 export function isAfterCutoff(d: Date): boolean {
-  return taipeiMinuteTime(d) >= "17:00";
+  const date = DATE_FMT.format(d);
+  return taipeiMinuteTime(d) >= (date >= "2027-01-03" ? "13:35" : "17:00");
 }

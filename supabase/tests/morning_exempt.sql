@@ -47,13 +47,12 @@ declare owner uuid := '00000000-0000-0000-0000-0000000000d1'; t uuid; n int; r j
   ex1 uuid := (select v from ids where k = 'ex1'); ex2 uuid := (select v from ids where k = 'ex2');
   s2 uuid := '5d000000-0000-0000-0000-000000000002'; s3 uuid := '5d000000-0000-0000-0000-000000000003';
 begin
+  -- 1/2 起不再 09:55 自動搬（手動「現在移」帶免打卡的情形見 morning_move_now.sql）
   n := _checkin_flow(owner, (date '2030-01-07' + time '10:00') at time zone 'Asia/Taipei');
-  assert n = 1, format('只搬還有人沒交的那一項，實際 %s', n);
-  assert (select moved_at is null from morning_items where id = ex2), '其他人都免打卡＝全員完成，留在早上';
-  select moved_task_id into t from morning_items where id = ex1;
-  assert (select state from checkin_task_marks where task_id = t and student_id = s2) = 'exempt', '免打卡帶過去是免交';
-  assert (select state from checkin_task_marks where task_id = t and student_id = s3) = 'pending', '沒交的照樣要交';
-  -- 17:05 轉作業小管家：免打卡記成已完成（不算缺交）
+  assert n = 0, format('09:55 不再自動搬，實際 %s', n);
+  -- 舊資料裡已經搬走的項目：用直接標記模擬
+  update morning_items set moved_at = now() where id = ex1;
+  -- 17:10 轉作業小管家：免打卡記成已完成（不算缺交）
   r := _morning_transfer((select md from morning_days md where id = (select v from ids where k = 'day2')));
   assert (r->0->>'missing')::int = 1, format('只缺丙一人：%s', r);
   a := (r->0->>'assignment_id')::uuid;

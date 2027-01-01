@@ -4,9 +4,11 @@ import { BAG_NAME, SUBMIT_NAME, WHITEBOARD_NAME, defaultMorningItems, morningCel
 const sem = { start: "2026-12-14", end: "2026-12-25", holidays: {} as Record<string, string>, offDays: new Set<string>() };
 
 describe("早上打卡台", () => {
-  it("每天固定三項（書包、聯絡簿、小白板缺件），不帶入規劃表內容", () => {
-    expect(defaultMorningItems()).toEqual([{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: SUBMIT_NAME }, { kind: "submit", name: WHITEBOARD_NAME }]);
+  it("早修固定項目：預設繳交聯絡簿＋作業、整理今天書包（2027-01-02 起不放小白板缺件），老師可以改", () => {
+    expect(defaultMorningItems()).toEqual([{ kind: "submit", name: SUBMIT_NAME }, { kind: "bag", name: BAG_NAME }]);
     expect(SUBMIT_NAME).toBe("繳交聯絡簿＋作業");
+    expect(defaultMorningItems([{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: WHITEBOARD_NAME }, { kind: "submit", name: "  " }]))
+      .toEqual([{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: WHITEBOARD_NAME }]);
   });
 
   it("用規劃表判斷是不是上學日", () => {

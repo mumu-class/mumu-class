@@ -187,7 +187,7 @@ export function NoonBoard() {
       )}
       {locked && (
         <p role="status" className="mb-1.5 text-sm font-bold text-late-ink">
-          {archived ? "今天已於 17:00 封存・以下為唯讀紀錄" : "已過 17:00，等待封存・以下為唯讀紀錄"}
+          {archived ? "今天已結算封存・以下為唯讀紀錄" : "已過結算時間，等待封存・以下為唯讀紀錄"}
           {effMode !== "leave" && "，打卡與取消已鎖定"}
         </p>
       )}

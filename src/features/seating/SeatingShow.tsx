@@ -52,7 +52,7 @@ export function SeatingShow() {
         <button className="btn-primary px-3! py-1!" onClick={fullScreen}>全螢幕</button>
         <button className={`${flip ? "chip-on" : "chip"} px-3! py-1!`} aria-pressed={flip} onClick={() => setFlip(!flip)}>從講台看</button>
         <button className={`${showEn ? "chip-on" : "chip"} px-3! py-1!`} aria-pressed={showEn} onClick={() => setShowEn(!showEn)}>顯示英文名</button>
-        <span className="ml-auto font-black">{cls.name}・{layout.name}</span>
+        <span className="ml-auto font-black">MuMu Class・{layout.name}</span>
       </div>
       {!flip && boardBar}
       <div ref={ref} className="min-h-0 flex-1">

@@ -74,7 +74,7 @@ export function NoonSummary() {
         {archived && <span className="text-muted">封存當下的最終結果</span>}
         {showSettled && d?.settled_at && <span className="text-muted">上次結算 {fmtTime(d.settled_at)}</span>}
         {live && !waiting && d && freshness === "unsettled" && <span className="text-muted">今天還沒有結算</span>}
-        {waiting && <span className="text-muted">已過 17:00，等待封存</span>}
+        {waiting && <span className="text-muted">已過結算時間，等待封存</span>}
         {live && !waiting && canTeach && d && (
           <button type="button" className="btn-primary ml-auto" disabled={settle.isPending} onClick={doSettle}>
             {settle.isPending ? "結算中…" : d.settled_at ? "重新結算" : "結算今日紀錄"}

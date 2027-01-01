@@ -38,9 +38,16 @@ export function morningCell(day: MorningDay, itemId: string, studentId: string):
 export const exemptKeys = (day: MorningDay) => new Set((day.morning_exempts ?? []).map((e) => `${e.item_id}|${e.student_id}`));
 export type NewMorningItem = { kind: MorningKind; name: string; detail?: string; homework_item_id?: string | null };
 
-/** 建立當天時的固定三項。小白板缺件和聯絡簿一樣用 submit（固定項目；資料庫只分 bag／submit／extra），排在聯絡簿後面 */
-export function defaultMorningItems(): NewMorningItem[] {
-  return [{ kind: "bag", name: BAG_NAME }, { kind: "submit", name: SUBMIT_NAME }, { kind: "submit", name: WHITEBOARD_NAME }];
+export type MorningFixed = { kind: "bag" | "submit"; name: string };
+/** 早修固定項目的預設（2027-01-02 老師確認：繳交聯絡簿＋作業、整理今天書包；不再放小白板缺件） */
+export const DEFAULT_MORNING_FIXED: MorningFixed[] = [{ kind: "submit", name: SUBMIT_NAME }, { kind: "bag", name: BAG_NAME }];
+/** 老師可以勾選的常用固定項目 */
+export const MORNING_FIXED_CHOICES: MorningFixed[] = [...DEFAULT_MORNING_FIXED, { kind: "submit", name: WHITEBOARD_NAME }];
+
+/** 建立當天時的固定項目：照設定（沒有設定用預設）。固定項目一律是 bag／submit（資料庫只分 bag／submit／extra） */
+export function defaultMorningItems(fixed?: MorningFixed[] | null): NewMorningItem[] {
+  const list = fixed ?? DEFAULT_MORNING_FIXED;
+  return list.filter((f) => f.name.trim()).slice(0, 8).map((f) => ({ kind: f.kind === "bag" ? "bag" : "submit", name: f.name.trim().slice(0, 60) }));
 }
 
 /** 規劃表上今天是不是上學日；不在學期裡回傳 null */

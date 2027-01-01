@@ -140,3 +140,26 @@
 .mumu-board .notice-row em{font-style:normal;display:inline-flex;align-items:center;gap:.3cqw;color:#5f7d55;font-weight:700}
 .mumu-board .notice-row em svg{width:1.6cqw;height:1.6cqw}
 .mumu-board .notice-muted{font-size:var(--screen-small,1.75cqw);opacity:.75;line-height:1.5}
+
+/* 缺件公告（右邊，1/2）：和留班名單合併；一列一項，字級依項目數自動縮小 */
+.mumu-board .notice-card{background:#f8ece8;border:1px solid #ecd3cb;border-radius:1.1cqw;padding:1.1cqw 1.3cqw;display:flex;flex-direction:column;min-height:0;flex:1;overflow:hidden;color:#8e5446}
+.mumu-board .notice-card .card-heading{margin-bottom:.5cqw}
+.mumu-board .notice-card .card-heading h2{display:flex;gap:.5cqw;align-items:center;color:#8e5446;font-size:2cqw}
+.mumu-board .notice-card .card-heading svg{width:2cqw;height:2cqw}
+.mumu-board .notice-list{display:flex;flex-direction:column;gap:.7cqw;min-height:0;flex:1;overflow:hidden;font-size:var(--np,1.8cqw);line-height:1.35}
+.mumu-board .notice-card.inline .notice-list{gap:.4cqw}
+.mumu-board .notice-item b{display:block;font-weight:750}
+.mumu-board .notice-card.inline .notice-item{display:flex;flex-wrap:wrap;align-items:center;gap:.3cqw .4cqw}
+.mumu-board .notice-card.inline .notice-item b{display:inline;margin-right:.3cqw}
+.mumu-board .notice-seats{display:inline-flex;flex-wrap:wrap;gap:.3cqw}
+.mumu-board .notice-seats i{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;background:#fffaf8;border-radius:.4cqw;padding:0 .4cqw}
+.mumu-board .notice-seats em{font-style:normal;display:inline-flex;align-items:center;gap:.3cqw;color:#5f7d55;font-weight:700}
+.mumu-board .notice-seats em svg{width:1.5cqw;height:1.5cqw}
+.mumu-board .notice-card .notice-muted{font-size:1.6cqw;opacity:.8}
+/* 右邊同時有今日行程和缺件公告：兩個平分高度 */
+.mumu-board .screen-side.sched-notice .schedule-card{flex:1 1 0}
+.mumu-board .screen-side.sched-notice .notice-card{flex:1.7 1 0}
+.mumu-board .screen-side.both .notice-card .card-heading h2{font-size:1.7cqw}
+.mumu-board .screen-side.both .notice-card{padding:.8cqw 1.1cqw}
+/* 編輯抽屜的版面開關 */
+.layout-toggles{border:1px solid var(--line,#e3ddd1);border-radius:14px;padding:12px;margin-bottom:12px;display:flex;flex-direction:column;gap:6px}

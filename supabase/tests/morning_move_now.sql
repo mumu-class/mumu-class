@@ -27,7 +27,7 @@ begin
   assert (r->>'slot')::int = 1 and (r->>'pending')::int = 1, format('移到第 1 格、還有 1 人：%s', r);
   t := (r->>'task_id')::uuid;
   assert (select moved_task_id = t and moved_at is not null from morning_items where id = ex), '早上那一項標成已移走';
-  assert (select name = '國習訂正' and note = '第三課' and auto_transfer and morning_item_id = ex from checkin_tasks where id = t), '任務內容一樣、17:05 照樣轉作業小管家';
+  assert (select name = '國習訂正' and note = '第三課' and auto_transfer and morning_item_id = ex from checkin_tasks where id = t), '任務內容一樣、17:10 照樣轉作業小管家';
   assert (select state from checkin_task_marks where task_id = t and student_id = s1) = 'done', '完成的帶過去';
   assert (select state from checkin_task_marks where task_id = t and student_id = s2) = 'exempt', '免打卡帶過去是免交';
   assert (select state from checkin_task_marks where task_id = t and student_id = s3) = 'pending', '沒交的要到打卡牆交';
@@ -45,10 +45,10 @@ begin
   insert into ids values ('day', d);
 end $$;
 
--- 6 格都滿了（直接放 5 個佔位任務）
+-- 12 格都滿了（直接放 11 個佔位任務）
 reset role;
 insert into checkin_tasks (owner_id, class_id, slot, name, task_date)
-select '00000000-0000-0000-0000-0000000000f1', '0c000000-0000-0000-0000-0000000000f1', g, '佔位' || g, (now() at time zone 'Asia/Taipei')::date from generate_series(2, 6) g;
+select '00000000-0000-0000-0000-0000000000f1', '0c000000-0000-0000-0000-0000000000f1', g, '佔位' || g, (now() at time zone 'Asia/Taipei')::date from generate_series(2, 12) g;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000f1', true);
 do $$ declare ex uuid; begin

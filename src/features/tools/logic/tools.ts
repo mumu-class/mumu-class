@@ -90,7 +90,15 @@ export function levelLight(level: number, yellowAt: number, redAt: number): Ligh
 
 // ───────── 課堂計分器 ─────────
 export const SCORE_STEPS = [1, 5, 10, 50, 100] as const;
-export type ScoreLog = { id: string; studentId: string; delta: number; at: number; reason?: string | null };
+/** auto：打卡自動扣分（早修打卡、中午打卡），「復原上一步」不會復原它 */
+export type ScoreLog = { id: string; studentId: string; delta: number; at: number; reason?: string | null; auto?: boolean };
+/** 「復原上一步」會復原的那一筆：最後一筆手動加扣分 */
+export function lastManual(log: ScoreLog[]): ScoreLog | undefined {
+  for (let i = log.length - 1; i >= 0; i--) if (!log[i].auto) return log[i];
+  return undefined;
+}
+/** 加號格式：+5、-50、0 */
+export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 /** 加分原因（老師需求 2026-12-22）：上課、午睡、打工；其他可以自己打字 */
 export const SCORE_REASONS = ["上課", "午睡", "打工"] as const;
 

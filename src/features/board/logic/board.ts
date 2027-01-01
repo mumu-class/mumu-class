@@ -14,14 +14,37 @@ export type Board = { id: string; kind: BoardKind; name: string; title: string; 
   /** 顯示倒數計時框（老師手動設定、按開始）；沒有行程時放在最右邊的窄直框 */ timerBox?: boolean;
   /** 自動倒數：從 from（空白＝第一段行程開始）倒數到 target，時間到亮燈、無聲 */ autoCountdown?: AutoCountdown;
   /** 課間留班名單依據（沒設定＝任務打卡所有進行中的任務，原本的做法） */ retention?: Retention;
-  /** 缺件公告（12/30 老師需求）：勾選的項目，看板下方列出缺這幾項的座號；沒有勾＝不顯示 */ notice?: Notice };
+  /** 缺件公告（12/30 老師需求）：勾選的項目，列出缺這幾項的座號 */ notice?: Notice;
+  /** 顯示缺件公告（1/2 老師需求：和倒數、今日行程一樣可以開關）；舊資料沒有＝課間看板、或有勾選項目的看板顯示 */ noticeOn?: boolean };
 /** picked：只看勾選的項目，任一項沒完成就留班。tasks＝任務打卡、morning＝早上打卡台項目、homework＝作業小管家的作業 */
 export type Retention = { mode: 'checkin' | 'picked'; tasks: string[]; morning: string[]; homework: string[] };
-export type Notice = { tasks: string[]; morning: string[]; homework: string[] };
+/** auto：自動列出任務打卡所有進行中的任務（原本課間留班名單的做法） */
+export type Notice = { tasks: string[]; morning: string[]; homework: string[]; auto?: boolean };
 /** sound：時間到要不要響鈴（老師回饋 2026-12-22：除了期考，其他倒數都可以自己開聲音；舊資料沒有＝不響） */
 export type AutoCountdown = { on: boolean; target: string; from: string; label: string; sound?: boolean };
 export type TimerState = { visible: boolean; duration: number; remaining: number; endAt: number | null; running: boolean; label: string; sound: boolean };
-export type BoardState = { schemaVersion: 2; activeId: string; boards: Board[]; timer: TimerState };
+/** removed：老師刪掉的核心看板（1/2 起可以刪），之後不會被自動補回來 */
+export type BoardState = { schemaVersion: 2; activeId: string; boards: Board[]; timer: TimerState; removed?: BoardKind[] };
+/** 不能刪的看板：期考、午間（午休） */
+export const LOCKED_KINDS: BoardKind[] = ['exam', 'noon'];
+export const canDeleteBoard = (b: Board) => !LOCKED_KINDS.includes(b.kind);
+/**
+ * 看板實際用的缺件公告設定：課間看板舊的「留班名單」設定直接沿用（沒有另外存，老師改了才寫進 notice）。
+ * 舊資料完全不動，只在畫面上換算。
+ */
+export function effectiveNotice(b: Board): Notice | undefined {
+ if(b.notice)return b.notice;
+ if(b.kind!=='break')return undefined;
+ const r=b.retention;
+ if(!r||r.mode==='checkin')return {auto:true,tasks:[],morning:[],homework:[]};
+ return {auto:false,tasks:[...r.tasks],morning:[...r.morning],homework:[...r.homework]};
+}
+/** 這個看板要不要顯示缺件公告 */
+export function noticeShown(b: Board): boolean {
+ if(b.kind==='exam')return false;
+ if(b.noticeOn!==undefined)return b.noticeOn;
+ return b.kind==='break'||!!b.notice;
+}
 /** 倒數計時框平常（老師還沒設定或已收起）顯示的時間：4 分鐘 */
 export const DEFAULT_TIMER_SECONDS = 240;
 export const uid = () => globalThis.crypto.randomUUID();
@@ -51,8 +74,9 @@ const FEATURE_DEFAULTS:Partial<Record<BoardKind,Pick<Board,'timerBox'|'autoCount
 function withFeatureDefaults(s:BoardState):BoardState{
  // 新增的核心看板（例如預備鐘）：舊資料沒有就插在課間後面，內容用預設值；已經有的不會動
  // 現主時（2026-12-20 老師需求，比照早修）：舊資料沒有就插在早修後面，任務、提醒語、顏色複製目前的早修，之後各自編輯
- if(!s.boards.some(b=>b.kind==='homeroom')){const m=s.boards.find(b=>b.kind==='morning');const at=s.boards.findIndex(b=>b.kind==='morning');s.boards.splice(at>=0?at+1:0,0,HOMEROOM_DEFAULT(m));}
- if(!s.boards.some(b=>b.kind==='prep')){const d=PREP_DEFAULT();const at=s.boards.findIndex(b=>b.kind==='break');s.boards.splice(at>=0?at+1:s.boards.length,0,d);}
+ const removed=new Set(s.removed??[]);
+ if(!removed.has('homeroom')&&!s.boards.some(b=>b.kind==='homeroom')){const m=s.boards.find(b=>b.kind==='morning');const at=s.boards.findIndex(b=>b.kind==='morning');s.boards.splice(at>=0?at+1:0,0,HOMEROOM_DEFAULT(m));}
+ if(!removed.has('prep')&&!s.boards.some(b=>b.kind==='prep')){const d=PREP_DEFAULT();const at=s.boards.findIndex(b=>b.kind==='break');s.boards.splice(at>=0?at+1:s.boards.length,0,d);}
  for(const b of s.boards){const d=FEATURE_DEFAULTS[b.kind];if(!d)continue;
   if(b.timerBox===undefined&&d.timerBox!==undefined)b.timerBox=d.timerBox;
   if(b.autoCountdown===undefined&&d.autoCountdown)b.autoCountdown={...d.autoCountdown};}
@@ -137,8 +161,9 @@ export function validState(value:unknown):value is BoardState {
  const validAuto=(a:unknown)=>{if(a===undefined)return true;const x=a as AutoCountdown;return !!x&&typeof x.on==='boolean'&&isTime(x.target)&&(x.from===''||isTime(x.from)&&minutes(x.from)<minutes(x.target))&&bounded(x.label,20)&&(x.sound===undefined||typeof x.sound==='boolean');};
  const ids=(x:unknown)=>Array.isArray(x)&&x.length<=60&&x.every(i=>bounded(i,64));
  const validRetention=(r:unknown)=>{if(r===undefined)return true;const x=r as Retention;return !!x&&(x.mode==='checkin'||x.mode==='picked')&&ids(x.tasks)&&ids(x.morning)&&ids(x.homework);};
- const validNotice=(r:unknown)=>{if(r===undefined)return true;const x=r as Notice;return !!x&&typeof x==='object'&&ids(x.tasks)&&ids(x.morning)&&ids(x.homework);};
- if(!v.boards.every(b=>(b.timerBox===undefined||typeof b.timerBox==='boolean')&&validAuto(b.autoCountdown)&&validRetention(b.retention)&&validNotice(b.notice)))return false;
+ const validNotice=(r:unknown)=>{if(r===undefined)return true;const x=r as Notice;return !!x&&typeof x==='object'&&ids(x.tasks)&&ids(x.morning)&&ids(x.homework)&&(x.auto===undefined||typeof x.auto==='boolean');};
+ if(!v.boards.every(b=>(b.timerBox===undefined||typeof b.timerBox==='boolean')&&(b.noticeOn===undefined||typeof b.noticeOn==='boolean')&&validAuto(b.autoCountdown)&&validRetention(b.retention)&&validNotice(b.notice)))return false;
+ if(v.removed!==undefined&&!(Array.isArray(v.removed)&&v.removed.length<=20&&v.removed.every(k=>CORE_MODES.includes(k as typeof CORE_MODES[number])&&!LOCKED_KINDS.includes(k))))return false;
  const t=v.timer;return !!t&&typeof t.visible==='boolean'&&typeof t.running==='boolean'&&typeof t.sound==='boolean'&&bounded(t.label,40)&&Number.isInteger(t.duration)&&t.duration>=1&&t.duration<=10800&&Number.isInteger(t.remaining)&&t.remaining>=0&&t.remaining<=10800&&(t.endAt===null||Number.isFinite(t.endAt))&&(!t.running||t.endAt!==null);
 }
 
