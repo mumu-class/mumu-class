@@ -13,7 +13,7 @@ import { judge } from "./logic/noon";
 const ITEM_COLS = "id,class_id,name,deadline,sort_order,archived_at";
 const DAY_COLS = "id,class_id,date,status,settled_at,settled_version,settled_summary,scheduled_archive_at,archived_at,archived_by,final_summary,revised_at";
 const DAY_WITH_ROWS = `${DAY_COLS},`
-  + "noon_day_items(id,day_id,template_id,name,deadline,sort_order),"
+  + "noon_day_items(id,day_id,template_id,name,deadline,sort_order,class_exempt),"
   + "noon_day_students(day_id,student_id,student_no,name_zh,on_leave,removed_at,leave_reason),"
   + "noon_marks(day_item_id,student_id,day_id,result,done_at,source)";
 
@@ -203,6 +203,16 @@ export function useNoonSetDone(classId: string, date: string) {
 }
 
 /** 老師補登：一律算逾時、來源是老師（設計 §4）。不做樂觀更新，成功後用伺服器的結果更新那一格 */
+/** 中午的一項今天全班免（那天還沒建立會先建立） */
+export function useNoonClassExempt(classId: string, date: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { templateId: string; on: boolean }) =>
+      callRpc<{ on: boolean; day_id: string }>("noon_set_class_exempt", { p_class_id: classId, p_template_id: v.templateId, p_on: v.on }),
+    onSettled: () => refreshDay(qc, classId, date),
+  });
+}
+
 export function useNoonTeacherFill(classId: string, date: string) {
   const qc = useQueryClient();
   return useMutation({

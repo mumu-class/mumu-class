@@ -4,7 +4,7 @@ import { SUBJECTS, useClassData } from "../../lib/classData";
 import type { Student } from "../../lib/types";
 import { ErrorBox, Loading } from "../../shared/ui";
 import { useToast } from "../../shared/Toast";
-import { isRejected } from "./api";
+import { isRejected, useCheckinSettings } from "./api";
 import { useClassroom } from "./classroom";
 import {
   MORNING_DEADLINE, exemptKeys, morningCell, sortItems, type MorningCell, type MorningDay, type MorningItem,
@@ -31,6 +31,7 @@ export function MorningBoard() {
   const defaults = useMorningDefaults(cls.id, date);
   const m = useMorningMutations(cls.id, date);
   const info = useDayInfo(cls.id, date);
+  const settings = useCheckinSettings(cls.id);
   const autoTried = useRef(false);
 
   // 上學日自動建立今天（已存在就不會動到）；不是上學日由老師按按鈕建立
@@ -52,7 +53,7 @@ export function MorningBoard() {
         {defaults.data?.isSchoolDay === false && <p className="mt-2 text-sm text-muted">規劃表上今天不是上學日。</p>}
         {teacher ? (
           <button type="button" className="btn-primary mt-4" disabled={m.create.isPending || (!defaults.data && !defaults.error)}
-            onClick={() => m.create.mutate(defaultMorningItems())}>
+            onClick={() => m.create.mutate(defaultMorningItems(settings.data?.morning_fixed))}>
             {m.create.isPending ? "建立中…" : "建立今天的早上打卡台"}
           </button>
         ) : <p className="mt-2 text-sm text-muted">請老師解鎖後建立。</p>}
@@ -95,11 +96,11 @@ function MorningToday({ day, students, teacher, m }: { day: MorningDay; students
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h2 className="text-2xl font-black">早上打卡台</h2>
         <span className="font-bold text-muted">{day.date}・{deadline} 前完成算準時</span>
-        {locked && <span className="chip">已過 17:05，今天的早上打卡台已封存</span>}
+        {locked && <span className="chip">已結算，今天的早上打卡台已封存</span>}
       </div>
       {moved.length > 0 && (
         <p className="rounded-xl border-2 border-gold-soft bg-gold-soft/40 p-3 font-bold">
-          已移到 <Link className="underline" to="/checkin">任務打卡</Link>：{moved.map((i) => i.name).join("、")}（還沒交的請到那邊打卡）
+          已移到 <Link className="underline" to="/checkin/tasks">任務打卡</Link>：{moved.map((i) => i.name).join("、")}（還沒交的請到那邊打卡）
         </p>
       )}
 
@@ -183,7 +184,7 @@ function MorningPanel({ student, items, done, exempt, locked, onTap, onClose }: 
           <h2 className="text-2xl font-black"><span className="tabular-nums">{pad2(student.student_no)}</span> {student.name_zh}</h2>
           <button type="button" className="btn-primary px-5! py-3! text-lg" onClick={onClose}>完成</button>
         </div>
-        {locked && <p className="mb-2 text-sm font-bold text-late-ink">已過 17:05，只能查看。</p>}
+        {locked && <p className="mb-2 text-sm font-bold text-late-ink">已結算，只能查看。</p>}
         <div className="-mx-1 space-y-3 overflow-y-auto px-1" onScroll={touch}>
           {groups.filter(([, list]) => list.length).map(([title, list]) => (
             <section key={title}>
@@ -318,7 +319,7 @@ function MorningTeacher({ day, items, students, m, locked, deadline }: {
           <div>
             <div>
               <h4 className="font-black">今天加做（訂正、寫東西…）</h4>
-              <p className="text-xs text-muted">可以從作業清單選名稱或直接打字；{deadline} 還有人沒完成會移到任務打卡（也可以按「現在移到打卡牆」提早移），17:05 還沒完成的照名稱記到作業小管家「其他」（缺交）</p>
+              <p className="text-xs text-muted">可以從作業清單選名稱或直接打字；學生在今日打卡台打卡（也可以按「現在移到打卡牆」移到任務打卡），17:10 還沒完成的照名稱記到作業小管家（缺交）</p>
               <div className="mt-1 flex flex-wrap gap-2">
                 <select className="input max-w-full flex-1" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="從作業清單選">
                   <option value="">從作業清單選…</option>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useOffDays, useSemester, useSemesterMutations } from "../planner/api";
+import { useCheckinSettings } from "./api";
 import { defaultMorningItems } from "./logic/morning";
 import { useMorningDay, useMorningDefaults, useMorningMutations } from "./morningApi";
 
@@ -53,6 +54,7 @@ export function useDayInfo(classId: string, date: string): DayInfo | null {
 /** 假日或臨時停課的卡片：早上、中午都顯示一樣的字 */
 export function HolidayCard({ classId, date, teacher, info }: { classId: string; date: string; teacher: boolean; info: DayInfo }) {
   const m = useMorningMutations(classId, date);
+  const fixed = useCheckinSettings(classId).data?.morning_fixed;
   const semM = useSemesterMutations(classId, info.semesterId ?? undefined);
   const isOff = info.status === "off";
   return (
@@ -66,7 +68,7 @@ export function HolidayCard({ classId, date, teacher, info }: { classId: string;
         </button>
       ) : (
         <button type="button" className="btn mt-6" disabled={m.create.isPending}
-          onClick={() => m.create.mutate(defaultMorningItems())}>
+          onClick={() => m.create.mutate(defaultMorningItems(fixed))}>
           {m.create.isPending ? "打開中…" : "今天要上課（補課），照常打卡"}
         </button>
       ))}

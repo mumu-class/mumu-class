@@ -5,6 +5,7 @@ import { Loading } from "../shared/ui";
 import { BoardPage } from "../features/board/BoardPage";
 import { CheckinArchive } from "../features/checkin/CheckinArchive";
 import { CheckinBoard } from "../features/checkin/CheckinBoard";
+import { TodayBoard } from "../features/checkin/TodayBoard";
 import { CheckinHistory } from "../features/checkin/CheckinHistory";
 import { CheckinMissing } from "../features/checkin/CheckinMissing";
 import { CheckinShell } from "../features/checkin/CheckinShell";
@@ -84,7 +85,8 @@ export function App() {
               <Route path="/homework/missing" element={<HomeworkMissing />} />
               <Route path="/homework/history" element={<HomeworkHistory />} />
               <Route path="/checkin" element={<CheckinShell />}>
-                <Route index element={<CheckinBoard />} />
+                <Route index element={<TodayBoard />} />
+                <Route path="tasks" element={<CheckinBoard />} />
                 <Route path="morning" element={<MorningBoard />} />
                 <Route path="morning/missing" element={<MorningMissing />} />
                 <Route path="noon" element={<NoonBoard />} />

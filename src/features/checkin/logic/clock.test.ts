@@ -31,4 +31,9 @@ describe("isAfterCutoff", () => {
     expect(isAfterCutoff(new Date("2026-10-21T15:00:00Z"))).toBe(true);
   });
   it("台北隔天凌晨是新的一天，不算過了 17:00", () => expect(isAfterCutoff(new Date("2026-10-21T16:30:00Z"))).toBe(false));
+  it("2027-01-03 起 13:35 結算", () => {
+    expect(isAfterCutoff(new Date("2027-01-04T05:34:59Z"))).toBe(false);
+    expect(isAfterCutoff(new Date("2027-01-04T05:35:00Z"))).toBe(true);
+    expect(isAfterCutoff(new Date("2027-01-02T05:35:00Z"))).toBe(false);
+  });
 });

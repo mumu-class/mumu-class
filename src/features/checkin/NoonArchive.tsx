@@ -27,12 +27,12 @@ export function NoonArchive() {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <p className="text-sm text-muted">每天 17:00 保留最終結果，隔天使用新的固定任務。封存後打卡不能再改，只有「中午不在」可以補標。</p>
+        <p className="text-sm text-muted">每天 13:35 結算並保留最終結果（沒完成的每項撲滿 −50；2026 年的紀錄是 17:00），隔天使用新的固定任務。封存後打卡不能再改，只有「中午不在」可以補標。</p>
         <button type="button" className="btn ml-auto" disabled={!days.data?.length || exporter.busy}
           onClick={() => exporter.run(`中午每日統計_${taipeiToday()}.xlsx`, () => [noonDailyRows(days.data ?? [])])}>匯出 Excel</button>
       </div>
       {!days.data?.length ? (
-        <Empty>還沒有封存紀錄。每天 17:00 會自動封存當天的中午紀錄。</Empty>
+        <Empty>還沒有封存紀錄。每天 13:35 會自動結算並封存當天的中午紀錄。</Empty>
       ) : (
         <div className="space-y-3">
           {days.data.map((d) => <DayCard key={d.id} day={d} canTeach={canTeach} open={openId === d.id} onToggle={() => setOpenId(openId === d.id ? null : d.id)} />)}

@@ -55,6 +55,8 @@ export type CheckinEvent = {
 };
 export type CheckinSettings = {
   class_id: string; pin_hash: string | null; pin_salt: string | null; noon_timeline: NoonTimelineEntry[];
+  /** 早修固定項目（2027-01-02）：每天建立早上打卡台時放進去的項目，依順序 */
+  morning_fixed?: { kind: "bag" | "submit"; name: string }[];
 };
 /** task_set_done、task_set_exempt、checkin_undo 的回傳值；沒有實際寫入時 event_id 是 null */
 export type CheckinSetResult = { state: CheckinMark["state"]; done_at: string | null; event_id: number | null };
@@ -67,7 +69,11 @@ export type NoonSource = "student" | "teacher";
 export type NoonTimelineEntry = { time: string; label: string };
 /** 固定任務的範本。deadline 是 Postgres 的 time，讀出來可能是 "12:40:00"，比較前先取前 5 碼 */
 export type NoonItem = { id: string; class_id: string; name: string; deadline: string; sort_order: number; archived_at: string | null };
-export type NoonDayItem = { id: string; day_id: string; template_id: string; name: string; deadline: string; sort_order: number };
+export type NoonDayItem = {
+  id: string; day_id: string; template_id: string; name: string; deadline: string; sort_order: number;
+  /** 全班免（2027-01-02）；舊資料沒有 */
+  class_exempt?: boolean;
+};
 export type NoonDayStudent = {
   day_id: string; student_id: string; student_no: number; name_zh: string; on_leave: boolean; removed_at: string | null;
   /** 中午不在的原因（社團、外務、請假、全天請假…）；舊資料沒有 */

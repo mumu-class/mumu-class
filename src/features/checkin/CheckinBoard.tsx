@@ -14,7 +14,7 @@ import { TaskCard } from "./TaskCard";
 import { TaskEditor } from "./TaskEditor";
 import { seatStudents, TaskCancelConfirm, TaskPersonalPanel, TaskSeatGrid, type SeatStudent } from "./TaskSeatMode";
 
-const SLOTS = [1, 2, 3, 4, 5, 6];
+const SLOTS = Array.from({ length: 12 }, (_, i) => i + 1);
 type LastAction = { eventId: number; taskId: string; studentId: string; label: string };
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -26,7 +26,7 @@ function writeLayout(v: Layout) { try { localStorage.setItem(LAYOUT_KEY, v); } c
 
 /**
  * 一般任務打卡台（M01）：最多 6 項任務，點名字打卡，再點一次取消。
- * 早上加項到期限（09:55）還有人沒完成會搬過來；每個上課日 17:05 還沒完成的轉到作業小管家並自動封存
+ * 學生改用今日打卡台打卡，這裡是老師看的細節；每個上課日 17:10 還沒完成的轉到作業小管家並自動封存
  */
 export function CheckinBoard() {
   const { cls, allStudents } = useClassData();
@@ -110,7 +110,7 @@ export function CheckinBoard() {
           <button type="button" className={`${layout === "seat" ? "chip-on" : "chip"} px-2.5! py-1!`} aria-pressed={layout === "seat"} onClick={() => setLayout("seat")}>座號打卡</button>
           <button type="button" className={`${layout === "grid" ? "chip-on" : "chip"} px-2.5! py-1!`} aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>全班名單</button>
         </div>
-        <span className="text-xs text-muted">{layout === "seat" ? "點自己的座號打卡" : "綠色 ✓ 已完成・白色 未完成・灰色「免」免交・點名字打卡，再點一次取消"}・17:05 沒完成的轉到作業小管家</span>
+        <span className="text-xs text-muted">{layout === "seat" ? "點自己的座號打卡" : "綠色 ✓ 已完成・白色 未完成・灰色「免」免交・點名字打卡，再點一次取消"}・17:10 沒完成的轉到作業小管家</span>
         {canTeach && tasks.length > 0 && (
           <button type="button" className="btn-primary ml-auto py-1" onClick={() => setConfirmRound(true)}>封存本輪紀錄</button>
         )}

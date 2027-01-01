@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useClassData } from "../../lib/classData";
 import { useHolidays, useOffDays, useSemester } from "../planner/api";
 import { taipeiToday } from "../planner/logic/semesters";
-import { callRpc, isRejected } from "./api";
+import { callRpc, isRejected, useCheckinSettings } from "./api";
 import { must, supabase } from "../../lib/supabase";
 import { defaultMorningItems, morningSchoolDay, type MorningDay, type NewMorningItem } from "./logic/morning";
 
@@ -34,18 +34,20 @@ export function useMorningDay(classId: string, date: string, live = false) {
 /** 今天要建立的固定三項，以及規劃表上今天是不是上學日（只讀規劃表，用來決定要不要自動建立） */
 export function useMorningDefaults(classId: string, date: string) {
   const sem = useSemester(classId);
+  const settings = useCheckinSettings(classId);
+  const fixed = settings.data?.morning_fixed ?? null;
   const hol = useHolidays();
   const off = useOffDays(sem.data?.id);
   // 沒有學期資料時仍然可以建立（isSchoolDay = null，由老師按按鈕）
   const noSem = sem.isSuccess && !sem.data;
-  const ready = noSem || !!(sem.data && hol.data && off.data);
+  const ready = (noSem || !!(sem.data && hol.data && off.data)) && (settings.isSuccess || settings.isError);
   const error = sem.error || hol.error || off.error;
   const out = useMemo(() => {
     if (!ready) return null;
-    if (!sem.data) return { isSchoolDay: null, items: defaultMorningItems() };
+    if (!sem.data) return { isSchoolDay: null, items: defaultMorningItems(fixed) };
     const isSchoolDay = morningSchoolDay({ start: sem.data!.start_date, end: sem.data!.end_date, holidays: hol.data!, offDays: new Set(off.data!.map((o) => o.date)), today: date });
-    return { isSchoolDay, items: defaultMorningItems() };
-  }, [ready, sem.data, hol.data, off.data, date]);
+    return { isSchoolDay, items: defaultMorningItems(fixed) };
+  }, [ready, sem.data, hol.data, off.data, date, fixed]);
   return { data: out, error, ready };
 }
 
@@ -124,12 +126,17 @@ export function useMorningMutations(classId: string, date: string) {
     }),
     onSettled: refresh,
   });
+  /** 一項全班免打卡（開：在籍學生都免；關：這一項的免打卡全部拿掉） */
+  const setExemptAll = useMutation({
+    mutationFn: (v: { itemId: string; on: boolean }) => callRpc<{ on: boolean; changed: number }>("morning_set_exempt_all", { p_item_id: v.itemId, p_on: v.on }),
+    onSettled: refresh,
+  });
   /** 老師手動把這一項現在移到一般打卡台（12/30），搬法和 09:55 自動搬一樣 */
   const moveNow = useMutation({
     mutationFn: (itemId: string) => callRpc<{ task_id: string; slot: number; pending: number }>("morning_move_now", { p_item_id: itemId }),
     onSettled: () => { refresh(); qc.invalidateQueries({ queryKey: ["checkin"] }); },
   });
-  return { create, add, update, discard, deadline, setDone, leave, setExempt, moveNow };
+  return { create, add, update, discard, deadline, setDone, leave, setExempt, setExemptAll, moveNow };
 }
 
 export const morningToday = () => taipeiToday();

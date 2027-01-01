@@ -59,7 +59,7 @@ export function NoonPersonalPanel({ student, items, mark, locked, onTap, onUndo,
           <h2 className="text-2xl font-black"><span className="tabular-nums">{pad2(student.student_no)}</span> {student.name_zh}</h2>
           <button type="button" className="btn-primary px-5! py-3! text-lg" onClick={onClose}>完成</button>
         </div>
-        {locked && <p className="mb-3 text-sm font-bold text-late-ink">已過 17:00，只能查看，不能打卡。</p>}
+        {locked && <p className="mb-3 text-sm font-bold text-late-ink">中午已結算，只能查看，不能打卡。</p>}
         <ul className="space-y-2">
           {items.map((it) => {
             const m = mark(it.template_id, student.student_id);
