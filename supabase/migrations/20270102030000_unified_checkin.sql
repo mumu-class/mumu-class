@@ -2,7 +2,8 @@
 -- 1. 早上的項目不再 09:55 搬到一般打卡台；一般打卡台、早上加做轉作業小管家的時間 17:05 → 17:10
 -- 2. 中午 17:00 封存改成 13:35 結算封存；早修固定項目 17:10、中午固定項目 13:35 還沒完成，每項在撲滿扣 50（原因：早修打卡／中午打卡）
 -- 3. 全班免：早上、中午、任務每一項都可以一鍵全班免
--- 4. 早修固定項目改成老師可以設定（checkin_settings.morning_fixed）；一般打卡台一天最多 12 項
+-- 4. 撲滿「復原上一步」只復原手動加扣分
+-- 5. 早修固定項目改成老師可以設定（checkin_settings.morning_fixed）；一般打卡台一天最多 12 項
 -- 只新增欄位、函式並更新判斷；已經有的紀錄、分數完全不動（扣分只算 2027-01-03 以後的日子）。
 
 alter table public.checkin_settings add column morning_fixed jsonb not null
@@ -402,6 +403,18 @@ begin
   where s.class_id = d.class_id and s.left_at is null;
   update morning_items set moved_at = now(), moved_task_id = v_task where id = it.id;
   return jsonb_build_object('task_id', v_task, 'slot', v_slot, 'pending', v_pending);
+end $$;
+
+-- 撲滿「復原上一步」只復原手動加扣分；打卡自動扣分（ref_id 有值）不會被復原（1/2 老師確認：要沖銷就直接給分數）
+create or replace function public.score_undo(p_class_id uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  perform _checkin_class_owner(p_class_id);
+  select id into v_id from score_events where class_id = p_class_id and undone_at is null and cleared_at is null and ref_id is null
+    order by created_at desc, id desc limit 1 for update;
+  if v_id is not null then update score_events set undone_at = now() where id = v_id; end if;
+  return v_id;
 end $$;
 
 -- 全班免（早上的一項）：所有在籍學生都免打卡；取消時整項的免打卡都拿掉

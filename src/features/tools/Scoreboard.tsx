@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { MiniMedal } from "./MiniIcons";
 import { useClassData } from "../../lib/classData";
-import { GROUP_LABEL, SCORE_REASONS, SCORE_STEPS, boostedDelta, groupByReason, groupTotals, pad2, scoreTotals, topStudents, type ScoreLog } from "./logic/tools";
+import { GROUP_LABEL, SCORE_REASONS, SCORE_STEPS, boostedDelta, groupByReason, groupTotals, lastManual, pad2, scoreTotals, topStudents, type ScoreLog } from "./logic/tools";
 import { useScoreMutations, useScores, useScoreSettings } from "./scoreApi";
 import { useToast } from "../../shared/Toast";
 import { buzz, chime, tick, unlock } from "./sound";
@@ -44,7 +44,7 @@ export function Scoreboard() {
     if (delta > 0) (step >= 50 ? chime : () => tick(true))(); else buzz();
   };
   const undo = () => m.undo.mutate(undefined, { onError: () => toast("沒有復原，請再按一次") });
-  const last = log[log.length - 1];
+  const last = lastManual(log);
   const lastStudent = last ? data.pool.find((s) => s.id === last.studentId) : undefined;
   const sum = [...totals.values()].reduce((a, b) => a + b, 0);
 
@@ -83,7 +83,7 @@ export function Scoreboard() {
         <Smiles n={smiles} onChange={setSmiles} />
         <Reasons value={reason} onChange={setReason} />
         <div className="ml-auto flex flex-wrap gap-2">
-          <button type="button" className="btn px-4! py-2! text-lg" disabled={!log.length} onClick={undo}>復原上一步</button>
+          <button type="button" className="btn px-4! py-2! text-lg" disabled={!last} onClick={undo}>復原上一步</button>
           <button type="button" className="btn-primary px-5! py-2! text-lg" onClick={() => setPanel(panel === "summary" ? "none" : "summary")}>小計</button>
           <button type="button" className="btn px-4! py-2! text-lg text-rose-ink" disabled={!log.length} onClick={() => setPanel("reset")}>重置</button>
         </div>

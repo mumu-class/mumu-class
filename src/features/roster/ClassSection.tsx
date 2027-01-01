@@ -81,7 +81,7 @@ export function ClassSection() {
       <h2 className="text-lg font-black">班級</h2>
       <div className="flex flex-wrap items-end gap-3">
         <div><label className="label" htmlFor="cls-rename">班別名稱</label>
-          <input id="cls-rename" className="input w-48" maxLength={20} value={name} onChange={(e) => setName(e.target.value)} placeholder="例：311 達文西" /></div>
+          <input id="cls-rename" className="input w-48" maxLength={20} value={name} onChange={(e) => setName(e.target.value)} placeholder="例：311" /></div>
         <div><label className="label" htmlFor="cls-year-edit">學年度</label>
           <input id="cls-year-edit" type="number" className="input w-28" value={year} onChange={(e) => setYear(Number(e.target.value) || cls.school_year)} /></div>
         <button className="btn-primary" disabled={!changed || !name.trim() || rename.isPending} onClick={() => rename.mutate()}>儲存</button>

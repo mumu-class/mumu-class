@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
-import type { ScoreLog } from "./logic/tools";
+import { lastManual, type ScoreLog } from "./logic/tools";
 
 /**
  * 課堂計分器的紀錄（存在資料庫，換裝置也看得到）。只讀「目前這一輪」的有效紀錄（還沒重置、沒有復原）。
@@ -13,10 +13,10 @@ export function useScores(classId: string) {
     queryKey: key(classId),
     refetchInterval: 6000,
     queryFn: async (): Promise<ScoreLog[]> => {
-      const { data, error } = await supabase.from("score_events").select("id,student_id,delta,created_at,reason")
+      const { data, error } = await supabase.from("score_events").select("id,student_id,delta,created_at,reason,ref_id")
         .eq("class_id", classId).is("cleared_at", null).is("undone_at", null).order("created_at").limit(5000);
       if (error) throw error;
-      return (data ?? []).map((r) => ({ id: r.id as string, studentId: r.student_id as string, delta: r.delta as number, at: Date.parse(r.created_at as string), reason: (r.reason as string | null) ?? null }));
+      return (data ?? []).map((r) => ({ id: r.id as string, studentId: r.student_id as string, delta: r.delta as number, at: Date.parse(r.created_at as string), reason: (r.reason as string | null) ?? null, auto: r.ref_id != null }));
     },
   });
 }
@@ -42,7 +42,7 @@ export function useScoreMutations(classId: string) {
   });
   const undo = useMutation({
     mutationFn: async () => { const { error } = await supabase.rpc("score_undo", { p_class_id: classId }); if (error) throw error; },
-    onMutate: async () => { await qc.cancelQueries({ queryKey: k }); qc.setQueryData<ScoreLog[]>(k, (l) => (l ?? []).slice(0, -1)); },
+    onMutate: async () => { await qc.cancelQueries({ queryKey: k }); qc.setQueryData<ScoreLog[]>(k, (l) => { const x = lastManual(l ?? []); return (l ?? []).filter((e) => e !== x); }); },
     onSettled: refresh,
   });
   const reset = useMutation({

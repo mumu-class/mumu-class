@@ -136,3 +136,16 @@ describe("撲滿小計依原因分類（12/29）", () => {
     expect(g[0]).toMatchObject({ reason: "幫忙搬書", other: true, none: false });
   });
 });
+
+describe("撲滿：復原上一步只復原手動的（2027-01-02）", () => {
+  it("跳過打卡自動扣分", async () => {
+    const { lastManual, signed } = await import("./tools");
+    const log = [
+      { id: "a", studentId: "s1", delta: 5, at: 1 },
+      { id: "b", studentId: "s2", delta: -50, at: 2, reason: "中午打卡", auto: true },
+    ];
+    expect(lastManual(log)?.id).toBe("a");
+    expect(lastManual([log[1]])).toBeUndefined();
+    expect([signed(5), signed(-50), signed(0)]).toEqual(["+5", "-50", "0"]);
+  });
+});

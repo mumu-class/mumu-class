@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useClassData } from "../../lib/classData";
 import { useToast } from "../../shared/Toast";
 import { useClassroom } from "../checkin/classroom";
-import { SCORE_STEPS, boostedDelta, pad2 } from "./logic/tools";
+import { SCORE_STEPS, boostedDelta, lastManual, pad2, scoreTotals, signed } from "./logic/tools";
 import { useScoreMutations, useScores, useScoreSettings } from "./scoreApi";
 import { Reasons } from "./Scoreboard";
 import { buzz, chime, tick, unlock } from "./sound";
@@ -104,10 +104,25 @@ export function QuickScore() {
           style={{ left: at.left, top: at.top }}
           className={`fixed z-[60] flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-gold-ink bg-gold-soft shadow-lg select-none ${live ? "scale-110 cursor-grabbing" : "active:scale-95"}`}>
           <ScoreIcon size={36} />
+          <PigTotal />
         </button>
       )}
       {saved.mode !== "closed" && <Panel saved={saved} save={save} />}
     </div>
+  );
+}
+
+/** 小豬上的小標籤：撲滿全班目前共多少（和撲滿頁同一份資料，每 6 秒更新） */
+function PigTotal() {
+  const { cls } = useClassData();
+  const scores = useScores(cls.id);
+  const sum = useMemo(() => (scores.data ?? []).reduce((a, l) => a + l.delta, 0), [scores.data]);
+  if (!scores.data) return null;
+  return (
+    <span aria-label={`撲滿全班共 ${signed(sum)}`}
+      className={`pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full border-2 border-gold-ink bg-sheet px-1.5 text-xs leading-4 font-black whitespace-nowrap tabular-nums ${sum < 0 ? "text-late-ink" : "text-gold-ink"}`}>
+      {signed(sum)}
+    </span>
   );
 }
 
@@ -120,7 +135,9 @@ function Panel({ saved, save }: { saved: Saved; save: (p: Partial<Saved>) => voi
   const { step, sign, smiles, reason } = sync.settings;
   const actual = boostedDelta(step, smiles, sign);
   const log = useMemo(() => scores.data ?? [], [scores.data]);
-  const last = log[log.length - 1];
+  const last = lastManual(log);
+  const totals = useMemo(() => scoreTotals(log), [log]);
+  const sum = useMemo(() => [...totals.values()].reduce((a, b) => a + b, 0), [totals]);
   const lastS = last ? students.find((s) => s.id === last.studentId) : undefined;
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => { if (!flash) return; const t = window.setTimeout(() => setFlash(null), 700); return () => window.clearTimeout(t); }, [flash]);
@@ -132,7 +149,7 @@ function Panel({ saved, save }: { saved: Saved; save: (p: Partial<Saved>) => voi
     if (actual > 0) (step >= 50 ? chime : () => tick(true))(); else buzz();
   };
   const lastText = last && lastS ? `${pad2(lastS.student_no)}${saved.hideNames ? " 號" : ` ${lastS.name_zh}`} ${last.delta > 0 ? `+${last.delta}` : last.delta}${last.reason ? `（${last.reason}）` : ""}` : "";
-  const undo = <button type="button" className="shrink-0 rounded-lg border-2 border-sage px-3 py-0.5 text-sm font-black text-sage disabled:opacity-40" disabled={!log.length || m.undo.isPending}
+  const undo = <button type="button" className="shrink-0 rounded-lg border-2 border-sage px-3 py-0.5 text-sm font-black text-sage disabled:opacity-40" disabled={!last || m.undo.isPending}
     onClick={() => m.undo.mutate(undefined, { onError: () => toast("沒有復原，請再按一次") })}>復原上一步</button>;
 
   if (saved.mode === "bar") {
@@ -140,6 +157,7 @@ function Panel({ saved, save }: { saved: Saved; save: (p: Partial<Saved>) => voi
       <div style={barStyle(saved.pos)} className="fixed z-[60] flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border-2 border-gold-ink bg-sheet py-1.5 pr-2 pl-3 shadow-lg" role="region" aria-label="撲滿小視窗（收起）">
         <ScoreIcon size={28} />
         <b className="tabular-nums">{actual > 0 ? `+${actual}` : actual}{reason ? `・${reason}` : ""}</b>
+        <span className="rounded-full bg-gold-soft px-2 text-sm font-black text-gold-ink tabular-nums" aria-label={`撲滿全班共 ${signed(sum)}`}>全班 {signed(sum)}</span>
         {lastText && <span className="hidden truncate text-muted sm:inline">｜上一步 {lastText}</span>}
         <button type="button" className="rounded-full border-2 border-line px-3 py-1 text-sm font-black" onClick={() => save({ mode: "open" })}>展開 ▴</button>
         <button type="button" aria-label="關閉撲滿小視窗" className="rounded-full px-2 py-1 text-sm font-black text-muted" onClick={() => save({ mode: "closed" })}>✕</button>
@@ -150,7 +168,8 @@ function Panel({ saved, save }: { saved: Saved; save: (p: Partial<Saved>) => voi
   return (
     <div style={panelStyle(saved.pos)} className="fixed z-[60] max-h-[calc(100dvh-6rem)] w-[min(560px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border-2 border-line bg-sheet p-4 shadow-2xl" role="dialog" aria-label="撲滿小視窗">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <ScoreIcon size={32} /><b className="flex-1 text-xl">MUMU 撲滿</b>
+        <ScoreIcon size={32} /><b className="text-xl">MUMU 撲滿</b>
+        <span className="flex-1 text-base font-black whitespace-nowrap text-gold-ink tabular-nums">全班 {signed(sum)}</span>
         <button type="button" aria-pressed={saved.hideNames} className={chip(saved.hideNames)} onClick={() => save({ hideNames: !saved.hideNames })}>只顯示座號</button>
         <Link to="/tools/score" className="rounded-xl border-2 border-line px-3 py-1 text-base font-black text-muted" onClick={() => save({ mode: "closed" })}>開完整撲滿</Link>
         <button type="button" className="rounded-xl border-2 border-line px-3 py-1 text-base font-black text-muted" onClick={() => save({ mode: "bar" })}>收起 ▾</button>
@@ -169,10 +188,11 @@ function Panel({ saved, save }: { saved: Saved; save: (p: Partial<Saved>) => voi
       <div className="mb-3"><Reasons value={reason} onChange={(v) => sync.set({ reason: v })} /></div>
       <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-8">
         {list.map((s) => (
-          <button key={s.id} type="button" onClick={() => add(s.id)} aria-label={`${pad2(s.student_no)} ${s.name_zh}，${actual > 0 ? "加" : "扣"} ${Math.abs(actual)}`}
+          <button key={s.id} type="button" onClick={() => add(s.id)} aria-label={`${pad2(s.student_no)} ${s.name_zh}，目前 ${signed(totals.get(s.id) ?? 0)}，${actual > 0 ? "加" : "扣"} ${Math.abs(actual)}`}
             className={`flex min-h-11 touch-manipulation flex-col items-center justify-center rounded-lg border-2 px-0.5 py-1 font-black transition active:scale-95 ${flash === s.id ? "border-sage bg-sage text-white" : "border-line bg-paper"}`}>
             <span className="text-lg leading-none tabular-nums">{pad2(s.student_no)}</span>
             {!saved.hideNames && <span className="max-w-full truncate text-[11px] font-bold opacity-80">{s.name_zh}</span>}
+            <span className={`text-xs font-black tabular-nums ${flash === s.id ? "" : (totals.get(s.id) ?? 0) < 0 ? "text-late-ink" : (totals.get(s.id) ?? 0) > 0 ? "text-sage" : "text-muted"}`}>{signed(totals.get(s.id) ?? 0)}</span>
           </button>
         ))}
       </div>

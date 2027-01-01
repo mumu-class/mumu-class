@@ -53,7 +53,7 @@ export function Setup() {
       <p className="text-sm text-muted">如果不想存完整姓名，可以只填遮蔽後的名字（例如「1 陳O聖」），英文名也可以不填。</p>
       <div className="card space-y-4 p-5">
         <div className="grid grid-cols-2 gap-3">
-          <div><label className="label" htmlFor="cls-name">班級</label><input id="cls-name" className="input" placeholder="例：311 達文西" value={name} onChange={(e) => setName(e.target.value)} /></div>
+          <div><label className="label" htmlFor="cls-name">班級</label><input id="cls-name" className="input" placeholder="例：311" value={name} onChange={(e) => setName(e.target.value)} /></div>
           <div><label className="label" htmlFor="cls-year">學年度</label><input id="cls-year" type="number" className="input" value={year} onChange={(e) => setYear(Number(e.target.value))} /></div>
         </div>
         <div>

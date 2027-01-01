@@ -125,6 +125,18 @@ do $$ declare c uuid := '0c000000-0000-0000-0000-0000000000a7'; s4 uuid := '5a00
   assert (select count(*) from score_events where student_id = s4 and reason = '早修打卡' and undone_at is null) = 1, '早修的扣分不受影響';
 end $$;
 
+-- 撲滿復原上一步：跳過自動扣分，只復原手動的
+do $$ begin insert into ids values ('man', score_add('0c000000-0000-0000-0000-0000000000a7', '5a000000-0000-0000-0000-000000000001', 5, '上課')); end $$;
+reset role;
+update score_events set created_at = now() - interval '1 day' where id = (select v from ids where k = 'man');  -- 手動的比自動扣分早
+set local role authenticated;
+do $$ declare c uuid := '0c000000-0000-0000-0000-0000000000a7'; r uuid; begin
+  r := score_undo(c);
+  assert r = (select v from ids where k = 'man'), '復原的是手動那一筆，不是自動扣分';
+  assert (select count(*) from score_events where class_id = c and ref_id is not null and undone_at is null) >= 3, '自動扣分都還在';
+  assert score_undo(c) is null, '沒有手動的可以復原就不動';
+end $$;
+
 -- 4. 沒有人打過中午卡的日子不扣（當作沒有進行）；舊日子 17:00 結算照舊
 reset role;
 do $$
