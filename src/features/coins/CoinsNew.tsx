@@ -14,6 +14,11 @@ export function CoinsNew() {
   const [selected, setSelected] = useState<Set<string>>(new Set(preset ? [preset] : []));
   const [type, setType] = useState<"deposit" | "withdraw">("deposit");
   const [amount, setAmount] = useState(1);
+  // 自訂金額（1/2 老師需求）：有打數字就用這個，點上面的按鈕會清掉
+  const [custom, setCustom] = useState("");
+  const customVal = /^\d+(\.\d{1,2})?$/.test(custom.trim()) ? Number(custom.trim()) : NaN;
+  const customBad = custom.trim() !== "" && !(customVal > 0 && customVal <= 1_000_000);
+  const finalAmount = custom.trim() && !customBad ? customVal : amount;
   const [reason, setReason] = useState("存款");
   const [note, setNote] = useState("");
   const record = useRecord(cls.id);
@@ -24,13 +29,15 @@ export function CoinsNew() {
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   function submit() {
-    const delta = type === "deposit" ? amount : -amount;
+    if (customBad) return;
+    const delta = type === "deposit" ? finalAmount : -finalAmount;
     const n = selected.size;
     record.mutate({ studentIds: [...selected], delta, reason, note: note.trim() }, {
       onSuccess: (batchId) => {
         toast(`已記錄 ${n} 位學生 ${delta > 0 ? "+" : ""}${fmt(delta)} 幣`, { label: "復原", run: () => voider.mutate({ batchId, voided: true }) });
         setSelected(new Set());
         setNote("");
+        setCustom("");
         navigate("/coins");
       },
       onError: () => toast("記錄失敗，沒有寫入任何資料，請再試一次"),
@@ -68,12 +75,18 @@ export function CoinsNew() {
           </div>
           <div className="grid grid-cols-4 gap-2">
             {AMOUNTS.map((v) => (
-              <button key={v} onClick={() => setAmount(v)}
-                className={`rounded-lg border py-2 font-black ${amount === v ? (type === "deposit" ? "border-sage bg-sage-soft text-sage" : "border-rose-ink bg-rose text-rose-ink") : "border-line bg-sheet"}`}>
+              <button key={v} onClick={() => { setAmount(v); setCustom(""); }}
+                className={`rounded-lg border py-2 font-black ${amount === v && !custom.trim() ? (type === "deposit" ? "border-sage bg-sage-soft text-sage" : "border-rose-ink bg-rose text-rose-ink") : "border-line bg-sheet"}`}>
                 {type === "deposit" ? "+" : "−"}{fmt(v)}
               </button>
             ))}
+            <label className={`col-span-2 flex items-center gap-1 rounded-lg border px-2 ${custom.trim() && !customBad ? (type === "deposit" ? "border-sage bg-sage-soft" : "border-rose-ink bg-rose") : customBad ? "border-rose-ink" : "border-line bg-sheet"}`}>
+              <span className="shrink-0 text-sm font-bold text-muted">自訂</span>
+              <input className="w-full min-w-0 bg-transparent py-2 text-center font-black tabular-nums outline-none" inputMode="decimal" placeholder="輸入金額" aria-label="自訂金額"
+                value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^\d.]/g, ""))} />
+            </label>
           </div>
+          {customBad && <p className="text-sm font-bold text-rose-ink" role="alert">請輸入大於 0 的數字（最多小數兩位）</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="label" htmlFor="reason">理由</label>
@@ -87,8 +100,8 @@ export function CoinsNew() {
             </div>
           </div>
           <p className="rounded-lg bg-paper p-3 text-sm text-muted">同一筆會套用到所有選取的學生，每位學生各自留下紀錄。</p>
-          <button className="btn-primary w-full py-3" disabled={!selected.size || record.isPending} onClick={submit}>
-            {record.isPending ? "記錄中…" : `確認記錄（${selected.size} 人 ${type === "deposit" ? "+" : "−"}${fmt(amount)}）`}
+          <button className="btn-primary w-full py-3" disabled={!selected.size || record.isPending || customBad} onClick={submit}>
+            {record.isPending ? "記錄中…" : `確認記錄（${selected.size} 人 ${type === "deposit" ? "+" : "−"}${fmt(finalAmount)}）`}
           </button>
         </div>
       </div>

@@ -10,21 +10,46 @@ import { buzz, chime, tick, unlock } from "./sound";
 import { ScoreIcon } from "./ToolIcons";
 
 type Mode = "closed" | "open" | "bar";
-type Corner = "br" | "bl" | "tr" | "tl";
+/** 小豬的位置：左上角相對於畫面的比例（0～1），換螢幕大小也會在畫面內（1/2 老師回饋：要可以自由拖動） */
+type Pos = { x: number; y: number };
 const KEY = "mumu.quickScore";
-type Saved = { mode: Mode; corner: Corner; hideNames: boolean };
+const SIZE = 56;
+type Saved = { mode: Mode; pos: Pos; hideNames: boolean };
+const OLD_CORNER: Record<string, Pos> = { br: { x: 1, y: 1 }, bl: { x: 0, y: 1 }, tr: { x: 1, y: 0 }, tl: { x: 0, y: 0 } };
+const clamp01 = (n: unknown, d: number) => (typeof n === "number" && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : d);
 function load(): Saved {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return {
-      mode: ["closed", "open", "bar"].includes(v.mode) ? v.mode : "closed",
-      corner: ["br", "bl", "tr", "tl"].includes(v.corner) ? v.corner : "br",
-      hideNames: v.hideNames === true,
-    };
-  } catch { return { mode: "closed", corner: "br", hideNames: false }; }
+    const pos = v.pos ? { x: clamp01(v.pos.x, 1), y: clamp01(v.pos.y, 1) } : OLD_CORNER[v.corner] ?? { x: 1, y: 1 };
+    return { mode: ["closed", "open", "bar"].includes(v.mode) ? v.mode : "closed", pos, hideNames: v.hideNames === true };
+  } catch { return { mode: "closed", pos: { x: 1, y: 1 }, hideNames: false }; }
 }
-const POS: Record<Corner, string> = { br: "right-4 bottom-4", bl: "left-4 bottom-4", tr: "right-4 top-4", tl: "left-4 top-4" };
-const PANEL_POS: Record<Corner, string> = { br: "right-4 bottom-24", bl: "left-4 bottom-24", tr: "right-4 top-24", tl: "left-4 top-24" };
+/** 比例換成畫面上的 px（留 16px 邊界） */
+function toPx(p: Pos) {
+  const m = 16, w = window.innerWidth, h = window.innerHeight;
+  return { left: m + p.x * Math.max(0, w - SIZE - 2 * m), top: m + p.y * Math.max(0, h - SIZE - 2 * m) };
+}
+function toPos(left: number, top: number): Pos {
+  const m = 16, w = window.innerWidth, h = window.innerHeight;
+  return { x: clamp01((left - m) / Math.max(1, w - SIZE - 2 * m), 1), y: clamp01((top - m) / Math.max(1, h - SIZE - 2 * m), 1) };
+}
+/** 小視窗開在小豬旁邊：小豬在右半邊就往左開，在下半邊就往上開 */
+/** 收起的橫條放在小豬原本的位置 */
+function barStyle(p: Pos): React.CSSProperties {
+  const { left, top } = toPx(p);
+  return {
+    ...(p.x > 0.5 ? { right: Math.max(8, window.innerWidth - left - SIZE) } : { left: Math.max(8, left) }),
+    ...(p.y > 0.5 ? { bottom: Math.max(8, window.innerHeight - top - SIZE) } : { top: Math.max(8, top) }),
+  };
+}
+function panelStyle(p: Pos): React.CSSProperties {
+  const { left, top } = toPx(p);
+  const right = p.x > 0.5, bottom = p.y > 0.5;
+  return {
+    ...(right ? { right: Math.max(8, window.innerWidth - left - SIZE) } : { left: Math.max(8, left) }),
+    ...(bottom ? { bottom: Math.max(8, window.innerHeight - top + 8) } : { top: Math.max(8, top + SIZE + 8) }),
+  };
+}
 /** 這些頁面不放小豬：學生看的投影頁、座位表投影與列印、撲滿頁本身 */
 const HIDE = [/^\/board\/screen/, /^\/seating\/[^/]+\/(show|print)/, /^\/tools\/score/];
 
@@ -38,29 +63,46 @@ export function QuickScore() {
   const { canTeach } = useClassroom();
   const [saved, setSaved] = useState<Saved>(load);
   const save = (p: Partial<Saved>) => setSaved((s) => { const n = { ...s, ...p }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* */ } return n; });
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  // 拖動中小豬跟著手指走；放開就停在那裡（記住位置）
+  const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
+  const [live, setLive] = useState<{ left: number; top: number } | null>(null);
+  const [, setResize] = useState(0);
+  useEffect(() => { const f = () => setResize((n) => n + 1); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   if (!canTeach || HIDE.some((r) => r.test(pathname))) return null;
 
-  const onDown = (e: React.PointerEvent) => { drag.current = { x: e.clientX, y: e.clientY, moved: false }; (e.target as Element).setPointerCapture?.(e.pointerId); };
-  const onMove = (e: React.PointerEvent) => { const d = drag.current; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) d.moved = true; };
-  const onUp = (e: React.PointerEvent) => {
+  const onDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    drag.current = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current; if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) d.moved = true;
+    if (d.moved) {
+      const left = Math.min(window.innerWidth - SIZE - 4, Math.max(4, d.left + e.clientX - d.x));
+      const top = Math.min(window.innerHeight - SIZE - 4, Math.max(4, d.top + e.clientY - d.y));
+      setLive({ left, top });
+    }
+  };
+  const onUp = () => {
     const d = drag.current; drag.current = null;
     if (!d) return;
     if (d.moved) {
-      // 拖到哪一邊就停在最近的角落
-      const right = e.clientX > window.innerWidth / 2, bottom = e.clientY > window.innerHeight / 2;
-      save({ corner: `${bottom ? "b" : "t"}${right ? "r" : "l"}` as Corner });
+      if (live) save({ pos: toPos(live.left, live.top) });
+      setLive(null);
       return;
     }
     save({ mode: saved.mode === "closed" ? "open" : "closed" });
   };
+  const at = live ?? toPx(saved.pos);
 
   return (
     <div className="print:hidden">
       {saved.mode !== "bar" && (
-        <button type="button" aria-label={saved.mode === "open" ? "關閉撲滿小視窗" : "打開撲滿小視窗（可以拖到其他角落）"} aria-expanded={saved.mode === "open"}
-          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; }}
-          className={`fixed z-[60] flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-gold-ink bg-gold-soft shadow-lg active:scale-95 ${POS[saved.corner]}`}>
+        <button type="button" aria-label={saved.mode === "open" ? "關閉撲滿小視窗（按住可以拖動）" : "打開撲滿小視窗（按住可以拖動）"} aria-expanded={saved.mode === "open"}
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; setLive(null); }}
+          style={{ left: at.left, top: at.top }}
+          className={`fixed z-[60] flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-gold-ink bg-gold-soft shadow-lg select-none ${live ? "scale-110 cursor-grabbing" : "active:scale-95"}`}>
           <ScoreIcon size={36} />
         </button>
       )}
@@ -95,7 +137,7 @@ function Panel({ saved, save }: { saved: Saved; save: (p: Partial<Saved>) => voi
 
   if (saved.mode === "bar") {
     return (
-      <div className={`fixed z-[60] flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border-2 border-gold-ink bg-sheet py-1.5 pr-2 pl-3 shadow-lg ${POS[saved.corner]}`} role="region" aria-label="撲滿小視窗（收起）">
+      <div style={barStyle(saved.pos)} className="fixed z-[60] flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border-2 border-gold-ink bg-sheet py-1.5 pr-2 pl-3 shadow-lg" role="region" aria-label="撲滿小視窗（收起）">
         <ScoreIcon size={28} />
         <b className="tabular-nums">{actual > 0 ? `+${actual}` : actual}{reason ? `・${reason}` : ""}</b>
         {lastText && <span className="hidden truncate text-muted sm:inline">｜上一步 {lastText}</span>}
@@ -106,7 +148,7 @@ function Panel({ saved, save }: { saved: Saved; save: (p: Partial<Saved>) => voi
   }
   const chip = (on: boolean) => `rounded-xl border-2 px-3 py-1 text-base font-black ${on ? "border-gold-ink bg-gold-soft text-gold-ink" : "border-line bg-sheet text-muted"}`;
   return (
-    <div className={`fixed z-[60] max-h-[calc(100dvh-8rem)] w-[min(560px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border-2 border-line bg-sheet p-4 shadow-2xl ${PANEL_POS[saved.corner]}`} role="dialog" aria-label="撲滿小視窗">
+    <div style={panelStyle(saved.pos)} className="fixed z-[60] max-h-[calc(100dvh-6rem)] w-[min(560px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border-2 border-line bg-sheet p-4 shadow-2xl" role="dialog" aria-label="撲滿小視窗">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <ScoreIcon size={32} /><b className="flex-1 text-xl">MUMU 撲滿</b>
         <button type="button" aria-pressed={saved.hideNames} className={chip(saved.hideNames)} onClick={() => save({ hideNames: !saved.hideNames })}>只顯示座號</button>
